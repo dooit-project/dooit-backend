@@ -1,5 +1,7 @@
 package pj.dooit.goal.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import pj.dooit.goal.domain.GoalPlanOccurrence;
 import pj.dooit.goal.domain.GoalOccurrenceStatus;
 import java.time.LocalDate;
@@ -10,7 +12,9 @@ public record GoalPlanOccurrenceResponse(
         LocalDate serviceDate, String timeZone, GoalOccurrenceStatus status, Long linkedTaskId,
         String notificationKey, LocalDateTime scheduledNotificationAt,
         String snapshotGoalTitle, String snapshotPlanName, String snapshotTriggerText,
-        String snapshotStandardActionText, String snapshotMinimumActionText, String snapshotNextAction,
+        String snapshotStandardActionText,
+        @Schema(nullable = true, description = "해당 회차의 최소 실천 미설정이면 null")
+        String snapshotMinimumActionText, String snapshotNextAction,
         long occurrenceVersion, GoalPracticeResultResponse result
 ) {
     public static GoalPlanOccurrenceResponse from(GoalPlanOccurrence o, boolean notificationEnabled, GoalPracticeResultResponse result) {

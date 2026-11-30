@@ -85,7 +85,8 @@ tasks.named('test') {
     inputs.files('docs/db/migrations/20261012_add_personal_system.sql',
             'docs/db/migrations/20261014_add_goal_journey.sql',
             'docs/db/migrations/20261015_add_goal_direct_log_request_hash.sql',
-            'docs/db/migrations/20261016_add_personal_system_goal_mapping.sql')
+            'docs/db/migrations/20261016_add_personal_system_goal_mapping.sql',
+            'docs/db/migrations/20261122_optional_goal_plan_minimum_action.sql')
     finalizedBy jacocoTestReport
 }
 

@@ -71,7 +71,7 @@ public class GoalPlanVersion {
     @Column(name = "`STANDARD_ESTIMATED_MINUTES`")
     private Integer standardEstimatedMinutes;
 
-    @Column(name = "`MINIMUM_ACTION_TEXT`", nullable = false, length = 500)
+    @Column(name = "`MINIMUM_ACTION_TEXT`", length = 500)
     private String minimumActionText;
 
     @Column(name = "`MINIMUM_TARGET_AMOUNT`", length = 100)
@@ -122,7 +122,10 @@ public class GoalPlanVersion {
         this.standardActionText = normalizeRequired(standardActionText, "standardActionText");
         this.standardTargetAmount = normalizeOptional(standardTargetAmount);
         this.standardEstimatedMinutes = standardEstimatedMinutes;
-        this.minimumActionText = normalizeRequired(minimumActionText, "minimumActionText");
+        if (minimumActionText == null && (minimumTargetAmount != null || minimumEstimatedMinutes != null)) {
+            throw new IllegalArgumentException("최소 실천 분량/시간에는 text가 필요합니다.");
+        }
+        this.minimumActionText = minimumActionText == null ? null : normalizeRequired(minimumActionText, "minimumActionText");
         this.minimumTargetAmount = normalizeOptional(minimumTargetAmount);
         this.minimumEstimatedMinutes = minimumEstimatedMinutes;
         this.nextAction = normalizeOptional(nextAction);

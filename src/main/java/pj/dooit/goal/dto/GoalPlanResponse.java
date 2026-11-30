@@ -1,5 +1,7 @@
 package pj.dooit.goal.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import pj.dooit.goal.domain.GoalPlan;
 import pj.dooit.goal.domain.GoalPlanStatus;
 import pj.dooit.goal.domain.GoalPlanVersion;
@@ -15,6 +17,7 @@ public record GoalPlanResponse(
         String triggerText,
         GoalPlanScheduleResponse schedule,
         GoalPlanActionResponse standardAction,
+        @Schema(nullable = true, description = "최소 실천 미설정이면 null")
         GoalPlanActionResponse minimumAction,
         String nextAction,
         LocalDateTime archivedAt,
@@ -35,7 +38,7 @@ public record GoalPlanResponse(
                         version.getStandardTargetAmount(),
                         version.getStandardEstimatedMinutes()
                 ),
-                new GoalPlanActionResponse(
+                version.getMinimumActionText() == null ? null : new GoalPlanActionResponse(
                         version.getMinimumActionText(),
                         version.getMinimumTargetAmount(),
                         version.getMinimumEstimatedMinutes()

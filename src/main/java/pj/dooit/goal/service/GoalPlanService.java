@@ -130,9 +130,9 @@ public class GoalPlanService {
                 request.standardAction().text(),
                 request.standardAction().targetAmount(),
                 request.standardAction().estimatedMinutes(),
-                request.minimumAction().text(),
-                request.minimumAction().targetAmount(),
-                request.minimumAction().estimatedMinutes(),
+                request.minimumAction() == null ? null : request.minimumAction().text(),
+                request.minimumAction() == null ? null : request.minimumAction().targetAmount(),
+                request.minimumAction() == null ? null : request.minimumAction().estimatedMinutes(),
                 request.nextAction(),
                 effectiveFrom
         );
@@ -157,9 +157,9 @@ public class GoalPlanService {
                 request.standardAction().text(),
                 request.standardAction().targetAmount(),
                 request.standardAction().estimatedMinutes(),
-                request.minimumAction().text(),
-                request.minimumAction().targetAmount(),
-                request.minimumAction().estimatedMinutes(),
+                request.minimumAction() == null ? null : request.minimumAction().text(),
+                request.minimumAction() == null ? null : request.minimumAction().targetAmount(),
+                request.minimumAction() == null ? null : request.minimumAction().estimatedMinutes(),
                 request.nextAction(),
                 effectiveFrom
         );

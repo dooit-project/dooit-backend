@@ -1,5 +1,8 @@
 # Dooit v1 Frontend API
 
+2026-11-22 계약 추가: 새 GoalPlan의 `minimumAction`은 생성/전체 내용 수정에서 생략 또는 null일 수 있다. 수정 시 둘 다 새 버전의 미설정이며, 응답 `minimumAction`과 회차 `snapshotMinimumActionText`는 nullable이다. 해당 회차에 최소 실천이 없으면 MINIMUM 결과를 400/10001로 거부한다. 기존 직접 `.text` 접근 클라이언트는 동시 호환 배포 또는 버전 협의가 필요하다. 상세 입력·스냅샷·DB/배포 조건은 [선택적 최소 실천 계약](../OPTIONAL_MINIMUM_ACTION.md)을 따른다. AI 초안의 명시적 제안과 구 PersonalSystem 계약은 유지한다.
+
+
 Last updated: 2026-10-18
 
 이 문서는 모바일/프론트엔드가 실제 연동할 수 있는 현재 백엔드 v1 API 계약이다.

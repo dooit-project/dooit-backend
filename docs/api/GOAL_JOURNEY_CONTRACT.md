@@ -1,5 +1,8 @@
 # Goal Journey Contract
 
+2026-11-22 계약 추가: 새 GoalPlan의 `minimumAction`은 생성/전체 내용 수정에서 생략 또는 null일 수 있다. 수정 시 둘 다 새 버전의 미설정이며, 응답 `minimumAction`과 회차 `snapshotMinimumActionText`는 nullable이다. 해당 회차에 최소 실천이 없으면 MINIMUM 결과를 400/10001로 거부한다. 기존 직접 `.text` 접근 클라이언트는 동시 호환 배포 또는 버전 협의가 필요하다. 상세 입력·스냅샷·DB/배포 조건은 [선택적 최소 실천 계약](../OPTIONAL_MINIMUM_ACTION.md)을 따른다. AI 초안의 명시적 제안과 구 PersonalSystem 계약은 유지한다.
+
+
 Last updated: 2026-10-18
 
 이 문서는 "목표 -> 여러 반복 계획과 일회성 행동 -> 실제 실천 기록 -> 목표별 지나온 길" 흐름의 백엔드 구현 계약이다. 2026-10-12의 개인 시스템 하나 중심 계약은 이 문서로 대체한다. 기존 구현의 `personal-systems` 모델은 폐기하지 않고 목표의 반복 실행 계획 모델로 확장 또는 마이그레이션한다.

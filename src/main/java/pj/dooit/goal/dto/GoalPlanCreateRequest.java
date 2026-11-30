@@ -1,5 +1,7 @@
 package pj.dooit.goal.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -23,7 +25,7 @@ public record GoalPlanCreateRequest(
         @Valid
         GoalPlanActionRequest standardAction,
 
-        @NotNull
+        @Schema(nullable = true, description = "생략 또는 null이면 최소 실천 미설정. 전체 내용 수정 시 기존 값도 제거됩니다.")
         @Valid
         GoalPlanActionRequest minimumAction,
 

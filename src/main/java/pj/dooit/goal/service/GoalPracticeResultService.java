@@ -1,6 +1,7 @@
 package pj.dooit.goal.service;
 
 import pj.dooit.goal.domain.GoalPlanOccurrence;
+import pj.dooit.goal.domain.ActionVariant;
 import pj.dooit.goal.domain.GoalOccurrenceStatus;
 import pj.dooit.goal.domain.GoalPlanStatus;
 import pj.dooit.goal.domain.GoalPracticeResult;
@@ -32,6 +33,10 @@ public class GoalPracticeResultService {
         GoalPlanOccurrence occurrence = requireOccurrence(id, request.occurrenceVersion(), owner);
         if (occurrence.getStatus() == GoalOccurrenceStatus.RESTED) {
             throw new GoalOccurrenceConflictException("휴식을 취소한 뒤 실천 결과를 기록해주세요.");
+        }
+        if (request.actionVariant() == ActionVariant.MINIMUM
+                && occurrence.getSnapshotMinimumActionText() == null) {
+            throw new GoalValidationException("최소 실천이 설정되지 않은 회차입니다.");
         }
         String zone = normalize(request.practicedTimeZone());
         zone = zone == null ? occurrence.getTimeZone() : zone;

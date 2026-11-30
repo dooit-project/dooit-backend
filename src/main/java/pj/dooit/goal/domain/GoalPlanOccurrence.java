@@ -70,7 +70,7 @@ public class GoalPlanOccurrence {
     @Column(name = "`SNAPSHOT_STANDARD_ACTION_TEXT`", nullable = false, length = 500)
     private String snapshotStandardActionText;
 
-    @Column(name = "`SNAPSHOT_MINIMUM_ACTION_TEXT`", nullable = false, length = 500)
+    @Column(name = "`SNAPSHOT_MINIMUM_ACTION_TEXT`", length = 500)
     private String snapshotMinimumActionText;
 
     @Column(name = "`SNAPSHOT_NEXT_ACTION`", length = 300)

@@ -63,10 +63,13 @@ public class GoalOccurrenceTaskLinkService {
             }
             return;
         }
+        String minimum = occurrence.getSnapshotMinimumActionText();
         String title = truncate(occurrence.getSnapshotNextAction() == null
-                ? occurrence.getSnapshotMinimumActionText() : occurrence.getSnapshotNextAction(), 255);
-        String description = truncate("기본: %s\n최소: %s".formatted(
-                occurrence.getSnapshotStandardActionText(), occurrence.getSnapshotMinimumActionText()), 255);
+                ? (minimum == null ? occurrence.getSnapshotStandardActionText() : minimum)
+                : occurrence.getSnapshotNextAction(), 255);
+        String description = truncate(minimum == null
+                ? "기본: " + occurrence.getSnapshotStandardActionText()
+                : "기본: %s\n최소: %s".formatted(occurrence.getSnapshotStandardActionText(), minimum), 255);
         if (task == null) {
             // Date-only Today task. The occurrence is the sole notification candidate source.
             task = taskRepository.save(Task.builder().owner(occurrence.getOwner())
