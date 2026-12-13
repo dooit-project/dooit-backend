@@ -44,6 +44,25 @@ class TaskQuickCaptureParserTest {
         assertThat(result.taskRequest().title()).isEqualTo("회의");
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "이번 주 월요일 회의|2026-10-12",
+            "다음 주 월요일 회의|2026-10-19",
+            "다다음주 화요일 회의|2026-10-27",
+            "월요일 회의|2026-10-19",
+            "일요일 회의|2026-10-18"
+    })
+    @DisplayName("주 경계에서 상대 주와 단독 요일을 기존 날짜 규칙대로 해석한다")
+    void resolvesRelativeWeekAndWeekdayAtWeekBoundary(String text, LocalDate expectedDate) {
+        var result = parse(text, TaskType.SCHEDULE);
+
+        assertThat(result.parsedDate()).isEqualTo(expectedDate);
+        assertThat(result.taskRequest().startAt()).isEqualTo(expectedDate.atStartOfDay());
+        assertThat(result.taskRequest().endAt()).isEqualTo(expectedDate.plusDays(1).atStartOfDay());
+        assertThat(result.taskRequest().allDay()).isTrue();
+        assertThat(result.taskRequest().title()).isEqualTo("회의");
+    }
+
     @Test
     @DisplayName("날짜만 해석하면 선택 유형에 따라 계획일 또는 종일 구간으로 적용한다")
     void sameDateProducesDifferentTodoAndScheduleFields() {
