@@ -46,6 +46,24 @@ class TaskQuickCaptureParserTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
+            "오전 12시 회의|00:00",
+            "오후 12시 회의|12:00",
+            "오후 11:30 회의|23:30"
+    })
+    @DisplayName("오전과 오후 12시를 구분하고 늦은 일정은 다음 날까지 이어진다")
+    void resolvesMeridiemBoundariesAndOvernightEnd(String text, LocalTime expectedTime) {
+        var result = parse(text, TaskType.SCHEDULE);
+
+        assertThat(result.parsedDate()).isEqualTo(referenceDate);
+        assertThat(result.parsedTime()).isEqualTo(expectedTime);
+        assertThat(result.taskRequest().startAt()).isEqualTo(referenceDate.atTime(expectedTime));
+        assertThat(result.taskRequest().endAt()).isEqualTo(referenceDate.atTime(expectedTime).plusHours(1));
+        assertThat(result.taskRequest().allDay()).isFalse();
+        assertThat(result.taskRequest().title()).isEqualTo("회의");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
             "이번 주 월요일 회의|2026-10-12",
             "다음 주 월요일 회의|2026-10-19",
             "다다음주 화요일 회의|2026-10-27",
