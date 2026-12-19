@@ -81,6 +81,33 @@ class TaskQuickCaptureParserTest {
         assertThat(result.taskRequest().title()).isEqualTo("회의");
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "2024-02-29 회의|2024-02-29",
+            "2024년 2월 29일 회의|2024-02-29",
+            "12/31 회의|2026-12-31",
+            "1월 1일 회의|2026-01-01"
+    })
+    @DisplayName("명시 날짜의 윤일과 연도 없는 날짜의 기준 연도를 보존한다")
+    void resolvesExplicitDatesAtLeapDayAndYearBoundary(String text, LocalDate expectedDate) {
+        var result = parse(text, TaskType.SCHEDULE);
+
+        assertThat(result.parsedDate()).isEqualTo(expectedDate);
+        assertThat(result.taskRequest().startAt()).isEqualTo(expectedDate.atStartOfDay());
+        assertThat(result.taskRequest().endAt()).isEqualTo(expectedDate.plusDays(1).atStartOfDay());
+        assertThat(result.taskRequest().allDay()).isTrue();
+        assertThat(result.taskRequest().title()).isEqualTo("회의");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2025-02-29 회의", "2025년 2월 29일 회의", "2/29 회의"})
+    @DisplayName("평년의 윤일은 날짜 오류로 거부한다")
+    void rejectsLeapDayInCommonYear(String text) {
+        assertThatThrownBy(() -> parse(text, TaskType.SCHEDULE))
+                .isInstanceOfSatisfying(TaskValidationException.class,
+                        error -> assertThat(error.getDetail()).isEqualTo("올바르지 않은 날짜입니다."));
+    }
+
     @Test
     @DisplayName("날짜만 해석하면 선택 유형에 따라 계획일 또는 종일 구간으로 적용한다")
     void sameDateProducesDifferentTodoAndScheduleFields() {
