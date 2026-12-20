@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import pj.dooit.task.domain.RecurrenceFrequency;
 import pj.dooit.task.domain.TaskType;
 import pj.dooit.task.dto.TaskQuickCaptureRequest;
 import pj.dooit.task.exception.TaskValidationException;
@@ -30,6 +31,28 @@ class TaskQuickCaptureParserTest {
         assertThat(result.taskRequest().title()).isEqualTo("운동");
         assertThat(result.taskRequest().startAt()).isEqualTo(referenceDate.plusDays(1).atTime(9, 0));
         assertThat(result.taskRequest().endAt()).isEqualTo(referenceDate.plusDays(1).atTime(10, 0));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "매주 일요일 운동|2026-10-18|SU",
+            "매주 월요일 운동|2026-10-19|MO"
+    })
+    @DisplayName("시각 없는 주간 반복은 기준일 이후 첫 요일의 종일 일정으로 생성한다")
+    void weeklyAllDayUsesFirstMatchingDate(String text, LocalDate expectedDate, String expectedDay) {
+        var result = parse(text, TaskType.SCHEDULE);
+
+        assertThat(result.parsedDate()).isEqualTo(expectedDate);
+        assertThat(result.parsedTime()).isNull();
+        assertThat(result.parsedRecurrenceFrequency()).isEqualTo(RecurrenceFrequency.WEEKLY);
+        assertThat(result.parsedByDays()).containsExactly(expectedDay);
+        assertThat(result.taskRequest().startAt()).isEqualTo(expectedDate.atStartOfDay());
+        assertThat(result.taskRequest().endAt()).isEqualTo(expectedDate.plusDays(1).atStartOfDay());
+        assertThat(result.taskRequest().allDay()).isTrue();
+        assertThat(result.taskRequest().title()).isEqualTo("운동");
+        assertThat(result.taskRequest().recurrence().normalizedRecurrenceRule())
+                .isEqualTo("FREQ=WEEKLY;INTERVAL=1;BYDAY=" + expectedDay);
+        assertThat(result.taskRequest().recurrence().timeZone()).isEqualTo("Asia/Seoul");
     }
 
     @Test
@@ -143,6 +166,7 @@ class TaskQuickCaptureParserTest {
             "2026-02-30 25:99 공부|TODO|올바르지 않은 날짜입니다.",
             "내일 25:99 공부|TODO|올바르지 않은 시간입니다.",
             "내일 3시 공부|TODO|TODO 빠른 등록은 시각 또는 반복 표현을 지원하지 않습니다. 날짜만 입력해주세요.",
+            "매주 월요일 운동|TODO|TODO 빠른 등록은 시각 또는 반복 표현을 지원하지 않습니다. 날짜만 입력해주세요.",
             "회의 준비|SCHEDULE|SCHEDULE 빠른 등록에는 날짜, 시각 또는 지원하는 반복 표현이 필요합니다."
     })
     @DisplayName("날짜와 시각 해석 오류를 유형 조합 오류보다 먼저 반환한다")
