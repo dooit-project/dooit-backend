@@ -68,6 +68,18 @@ class TaskQuickCaptureParserTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"내일", "오전 9시", "매주 월요일"})
+    @DisplayName("날짜나 시각 표현만 있으면 빈 제목 대신 원문을 유지한다")
+    void retainsOriginalTitleWhenOnlyTemporalExpressionRemains(String text) {
+        var result = parse(text, TaskType.SCHEDULE);
+
+        assertThat(result.parsed()).isTrue();
+        assertThat(result.taskRequest().title()).isEqualTo(text);
+        assertThat(result.taskRequest().startAt()).isNotNull();
+        assertThat(result.taskRequest().endAt()).isAfter(result.taskRequest().startAt());
+    }
+
+    @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "오전 12시 회의|00:00",
             "오후 12시 회의|12:00",
