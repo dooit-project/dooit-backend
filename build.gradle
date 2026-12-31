@@ -77,6 +77,8 @@ clean {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // Bound retained Spring contexts and their Hibernate/H2 resources in the test JVM.
+    systemProperty 'spring.test.context.cache.maxSize', '4'
     inputs.files("README.md", "docker-compose.yml", "docker-compose.stg.yml", "scripts/staging.sh")
     inputs.files(fileTree("docs") { include "**/*.md" })
     // The schema preflight contract tests execute Python and inspect release/DDL files.
