@@ -8,6 +8,7 @@ import pj.dooit.notification.domain.PushNotificationStatus;
 import pj.dooit.notification.domain.PushPlatform;
 import pj.dooit.notification.repository.PushDeviceTokenRepository;
 import pj.dooit.task.domain.TaskType;
+import pj.dooit.task.domain.Task;
 import pj.dooit.task.dto.TaskNotificationCandidateResponse;
 import pj.dooit.task.dto.TaskResponse;
 import pj.dooit.task.service.TaskService;
@@ -187,6 +188,27 @@ class PushNotificationDispatchServiceTest {
                 expoPushClient,
                 workspaceMemberRepository
         );
+    }
+
+    @Test
+    void personalImageRemainsLocalWithoutPushOrHistory() {
+        User owner = owner();
+        Task task = Task.builder().owner(owner).title("photo").type(TaskType.TODO)
+                .startAt(LocalDateTime.now(Constant.ZONE).plusMinutes(3)).notificationEnabled(true).build();
+        task.markNewImage();
+        ReflectionTestUtils.setField(task, "id", 42L);
+        TaskNotificationCandidateResponse candidate = TaskNotificationCandidateResponse.from(task, true);
+        assertThat(candidate.suppressLocalNotification()).isFalse();
+        assertThat(candidate.task().hasImage()).isTrue();
+        given(pushDeviceTokenRepository.findDistinctActiveOwners()).willReturn(List.of(owner));
+        given(pushDeviceTokenRepository.findByOwnerIdAndActiveTrueOrderByLastRegisteredAtDescIdDesc(1L))
+                .willReturn(List.of(token(owner)));
+        given(taskService.getNotificationCandidatesForOwner(any(), any(), any())).willReturn(List.of(candidate));
+        given(workspaceMemberRepository.findByUserIdAndStatusOrderByIdAsc(1L, WorkspaceMemberStatus.ACTIVE))
+                .willReturn(List.of());
+        assertThat(service(true, Duration.ofMinutes(10)).dispatchDueNotifications()).isZero();
+        then(expoPushClient).shouldHaveNoInteractions();
+        then(pushNotificationHistoryService).shouldHaveNoInteractions();
     }
 
     private User owner() {

@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "requirements": {
+    "B1": "Add date-free Workspace notes with plain optional body and optional one-level checklist: create, list, read, edit, delete, checked/uncheck and item management; no Task/schedule materialization, date/assignee requirement, nested items or personal Today/calendar side effects. Define input limits, stable identity/order, timestamps and version in existing ApiResponse contract; keep initial input minimal.",
+    "B2": "Authenticate before data access; ACTIVE Workspace OWNER/EDITOR may write and VIEWER may read only; PENDING/REMOVED/nonmembers and cross-Workspace note/item IDs cannot expose or mutate notes. Authorization derives from current server membership, never submitted role. Inactive/foreign/error and empty list meanings are explicit and tested.",
+    "B3": "Prevent silent lost edits and stale checklist overwrites with concrete expected-version/transaction semantics and 409 conflict handling across note edit, item checked state, deletion and workspace removal. Preserve foreign current fields; reject stale writes without partial commit. Do not rely on disabled buttons or H2 alone as proof of real MySQL concurrency.",
+    "B4": "Add schema/migration draft and Workspace deletion cleanup safely, following the repository existing persistence approach. Preserve existing Task checklist, Workspace schedule/D-Day/member/role behavior, existing ApiResponse/error semantics, and all inherited uncommitted goal/occurrence changes. No database execution, deployment, real account access or notification changes.",
+    "B5": "Meaningful authenticated integration and service regressions cover note/checklist CRUD, role matrix, cross-space IDs, input boundaries, stale versions and rollback/cleanup; full Gradle test when runnable. Prepare exact deterministic fixtures and failure inputs before browser UI work; report fresh/reused evidence and actual concurrency/native/live limitations.",
+    "B6": "Provide a small reviewed technical artifact and backend/mobile-consumable API contract with request/response/error/version and rollout details, file inventory and independent verification. Product scope follows selected inline note direction; no source UI, global settings/model/effort/worker policy/commit/push modifications. Technical design review must pass before product implementation."
+  },
+  "source": "10051ebf7b40c77740942273481280f581a1e56c8676c71d4c2c6a4d5ef0b7d5",
+  "implementation": "상세 계약: dooit-backend/docs/contracts/shared-notes-2026-12-13.md. 새 WorkspaceNote/WorkspaceNoteItem aggregate, NoteRepository, NoteService/NoteV1Controller와 네 request/response DTO를 기존 workspace 계층에 추가한다. 제목만으로 생성하며 title100/body4000/item title120 UTF-16 단위, 항목0..100개, 본문과 항목은 선택이다. Task/Today/달력 생성, 새 권한·알림·공동편집 엔진은 없다. 경로 /api/v1/workspaces/{workspaceId}/notes의 POST/list GET/detail GET/전체 PUT/DELETE와 /{noteId}/items/{itemId}/checked PATCH만 제공한다. PUT의 title/items는 필수이고 body 생략/null은 지움; 항목 ID 보존·생략 ID 생성·배열 제외 ID 삭제·배열 순서를 한 요청으로 원자 반영한다. ACTIVE OWNER/EDITOR 쓰기, VIEWER 읽기만; 인증 후 workspace, note, item 범위를 차례로 확인한다. 쓰기와 공간 삭제는 workspace→actor member 순으로 PESSIMISTIC_WRITE/refresh한 뒤 현재 권한과 note expectedVersion을 검사한다. 노트 전체 version은1부터 실제 변경마다 한 번 명시 증가하며 item 변경도 포함한다. 현재 version의 동일 checked는 no-op200, stale는 값이 같아도409; 두 편집자의 동일 fetched version 중 둘째는 전체 거절하고 다른 필드를 보존한다. GET은 note+items 단일 join fetch/readOnly/no-store이며 부작용이 없다. 새 오류50003 note404/50004 item404/50005 conflict409만 기존 ApiResponse에 추가한다. 회수 UPDATE와 actor 행 잠금의 commit 순서, 공간 삭제 정리와 FK cascade를 명시하며 이미 진행 중인 읽기의 즉시 철회는 보장하지 않는다. 한 HTTP 요청만 원자적이고 자동 rebase/재전송·POST 멱등성은 제공하지 않는다; 실패 시 초안을 보존하고 조회 후 명시 재시도한다. 기존 수동 schema.sql+additive SQL 방식의 두 테이블 DDL을 문서 초안으로 제공한다. B1..B6별 인증 fixture·입력 경계·교차 ID·동일 version 충돌·rollback/cleanup·별도 Tx 경쟁과 집중/전체 Gradle 계획을 준비했다. H2와 실제 MySQL 잠금/DDL 검증을 분리하며 이번 단계는 설계 작성/형식·hash 검사만 수행하고 제품 코드·테스트·DB는 실행/변경하지 않았다. 독립 design_reviewer 통과 후 backend 구현/기능 검토, 후속 mobile 구현/시각·기능 검증으로 이어진다.",
+  "verification": {
+    "B1": {
+      "method": "Source-grounded contract review, executable integration fixture and before/after assertions for B1",
+      "role": "backend",
+      "prepared_input": "WorkspaceV1IntegrationTest fixture conventions plus new family Workspace with note 이번 주 장보기, body 장을 볼 때 같이 확인해요., items 우유(done), 계란/두부(open), and plain note 함께 정한 약속; title-only and checklist-free cases."
+    },
+    "B2": {
+      "method": "Source-grounded contract review, executable integration fixture and before/after assertions for B2",
+      "role": "backend",
+      "prepared_input": "Authenticated OWNER, EDITOR, VIEWER, PENDING, REMOVED, outsider and second Workspace fixture; replace workspaceId/noteId/itemId independently and check no data or row mutation."
+    },
+    "B3": {
+      "method": "Source-grounded contract review, executable integration fixture and before/after assertions for B3",
+      "role": "backend",
+      "prepared_input": "Two requests holding the same fetched version, alternate item edit/check/delete and note edit; assert first success, stale second409 and saved content unchanged; transaction-level scratch concurrency if supported."
+    },
+    "B4": {
+      "method": "Source-grounded contract review, executable integration fixture and before/after assertions for B4",
+      "role": "backend",
+      "prepared_input": "Existing WorkspaceService.deleteForOwner and schema/config conventions; Workspace with Task, D-Day and new notes/items, then delete and inspect child cleanup with preexisting goal changes preserved."
+    },
+    "B5": {
+      "method": "Source-grounded contract review, executable integration fixture and before/after assertions for B5",
+      "role": "backend",
+      "prepared_input": "Java25 Gradle auth integration patterns under dooit-backend/src/test, request validation via MockMvc, controlled stale version and DB row-before/after assertions; direct relevant tests then full suite."
+    },
+    "B6": {
+      "method": "Source-grounded contract review, executable integration fixture and before/after assertions for B6",
+      "role": "backend",
+      "prepared_input": "Exact entry-input B1..B6, source snapshot and selected/refined PNG refs; independent verifier compares current code/artifact/API routes and source inventory before accepting implementation."
+    }
+  },
+  "decisions": [
+    {
+      "dimension": "data boundary",
+      "decision": "WorkspaceNote와 한 단계 WorkspaceNoteItem을 새 aggregate로 저장하고 Task/날짜/담당자와 분리한다. 제목만 필수, 본문과0..100 항목은 선택이다.",
+      "alternative": "Task와 TaskChecklistItem을 재사용하면 entity 수는 줄지만 owner 우회·일정/회차 경계와 노트 의미가 결합된다.",
+      "evidence": "B1/B4; TaskChecklistItemService.requireReadableTask/requireWorkspaceAccess, TaskChecklistItem domain; Markdown 1~2절."
+    },
+    {
+      "dimension": "minimal input and persistence",
+      "decision": "title100/body4000/item title120 UTF-16 단위와 stable Long ID/배열 순서/서버 시각/root version을 고정한다. 생성 항목은 false, 공백 본문은 null이다.",
+      "alternative": "유형·날짜·담당자를 받거나 Task item의30자 제한을 공통화하면 초기 노트 입력을 늘리거나 기존 Task 계약을 바꾼다.",
+      "evidence": "B1; SharedWorkspace/TaskChecklistItem의 validation·시각 관례, selected-inline/refined-inline 직접 확인; Markdown 2~3절."
+    },
+    {
+      "dimension": "HTTP surface",
+      "decision": "POST/GET list/GET detail/전체 PUT/DELETE와 checked 값 PATCH만 사용한다. PUT 하나로 항목 추가·수정·삭제·순서를 원자적으로 저장한다.",
+      "alternative": "항목 CRUD·reorder route 또는 범용 patch 엔진은 초기 편집 흐름에 요청·DTO 수를 늘린다. 단일 PUT만으로 inline 체크하면 오래된 본문까지 다시 보내게 된다.",
+      "evidence": "B1/B3/B6; WorkspaceV1Controller/ApiResponse 관례와 선택 시안의 직접 체크; Markdown 3절."
+    },
+    {
+      "dimension": "authorization and scoped lookup",
+      "decision": "현재 ACTIVE membership의 OWNER/EDITOR만 쓰고 VIEWER는 읽는다. 인증→workspace→note workspace 범위→version→item note 범위를 검사한다.",
+      "alternative": "요청 role/createdBy를 신뢰하거나 전역 ID 조회 후 비교하면 권한 우회와 외부 ID 노출 위험이 생긴다.",
+      "evidence": "B2; WorkspaceService.requireReadableWorkspace/requireEditableWorkspace/requireActiveMember 및 WorkspaceMemberRepository; Markdown 4~5절."
+    },
+    {
+      "dimension": "write serialization and revocation",
+      "decision": "노트 쓰기와 workspace 삭제는 workspace→actor member PESSIMISTIC_WRITE/refresh 순서로 잠근다. member UPDATE와 commit 순서를 정하고 단순 root version을 명시 증가한다.",
+      "alternative": "비잠금 기존 helper+note @Version만으로는 회수/공간 삭제 경쟁을 보장하지 못한다. 모든 membership writer를 바꾸거나 별도 권한 gate를 만드는 대신 행 잠금 범위를 제한한다.",
+      "evidence": "B2/B3; 현재 두 repository에는 잠금 없음; WorkspaceService.updateMember/removeMember/deleteForOwner, PersonalSystemService.materialize의 refresh 패턴; MySQL8.4 Locking Reads, Markdown 5절. 실제 MySQL 실행은 미검증."
+    },
+    {
+      "dimension": "stale and atomic update policy",
+      "decision": "노트 전체 expectedVersion을 모든 수정·체크·삭제에 요구한다. 실제 변경마다1 증가, 현재 동일 값은 no-op, stale는 값/필드가 달라도409이며 전체 rollback한다.",
+      "alternative": "필드별 자동 병합/재전송은 다른 편집자의 변경을 덮거나 사용자의 확인을 건너뛴다. 항목별 version·일반 협업 엔진은 요구보다 크다.",
+      "evidence": "B3; 기존 TaskChecklistItemService는 version 경계가 없으므로 복사하지 않음; Markdown 5절과 v2→v3 두 편집자 fixture/rollback 입력."
+    },
+    {
+      "dimension": "read and list contract",
+      "decision": "단건/목록에 같은 전체 DTO, note+items 단일 join fetch와 no-store를 사용한다. 목록은 createdAt/id ASC, GET은 row·version·시각을 바꾸지 않는다.",
+      "alternative": "summary/count DTO·검색·페이지네이션·별도 펼침 상태 저장은 초기 앱 흐름에 필요 없다. note와 items 별도 SELECT 조합은 시점 불일치 검토를 늘린다.",
+      "evidence": "B1/B2/B6; WorkspaceV1Controller의 List<ApiResponse> 관례, 선택 시안 단일 펼침/순수 메모 상세; Markdown 3절. 규모 증가 시 목록 계약은 별도 재검토."
+    },
+    {
+      "dimension": "error and recovery",
+      "decision": "기존 envelope/10001/11002/11003/50001을 보존하고50003/50004/50005만 추가한다. 409와 불명 응답에는 초안 보존+GET+명시 재시도를 사용한다.",
+      "alternative": "전역 에러 변경·새 error details 또는 자동 POST retry/idempotency ledger는 기존 호환성을 넓게 건드리거나 요구에 없는 상태를 늘린다.",
+      "evidence": "B2/B3/B6; ApiResponse, ErrorCode, ApiExceptionHandler 직접 확인; Markdown 4~5절. POST 응답 유실의 중복 가능성은 명시한 제한."
+    },
+    {
+      "dimension": "deletion and rollout",
+      "decision": "JPA cascade/orphanRemoval과 DB FK CASCADE로 item/note를 정리하고 WorkspaceService 기존 삭제에 note 정리를 추가한다. schema.sql과 수동 additive SQL의 두 테이블 초안만 제공한다.",
+      "alternative": "soft-delete/이력/새 migration framework/Task backfill은 이번 범위를 넓힌다. 앱 rollback 때 새 테이블 DROP은 사용자의 노트를 잃는다.",
+      "evidence": "B4; deleteForOwner 현재 삭제 순서, TASK_CHECKLIST_ITEM migration FK, application-prod ddl-auto validate/test create-drop, docs/ops/LOCAL_PRODUCTION_RUNBOOK.md 수동 migration; Markdown 6~7절."
+    },
+    {
+      "dimension": "verification and handoff",
+      "decision": "원래 B1..B6/readiness를 보존하고 exact fixture·경계·권한·교차 ID·동일version·rollback·cleanup·별도Tx 경쟁 입력을 준비한다. 자기 설계 검사는 독립 통과/기능 실행이 아니다.",
+      "alternative": "이미지 확인·H2 순차 성공·과거 Gradle 통과를 MySQL/native/live 동시성이나 이번 기능 완료의 증거로 쓰지 않는다.",
+      "evidence": "B5/B6; WorkspaceV1IntegrationTest/WorkspaceScopeIsolationIntegrationTest/TaskChecklistItemV1IntegrationTest/build.gradle Java25; Markdown 7~9절. 다음은 독립 설계 검토이며 제품 구현은 아직 시작하지 않음."
+    }
+  ],
+  "questions": []
+}

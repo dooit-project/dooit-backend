@@ -1,0 +1,96 @@
+{
+  "version": 2,
+  "requirements": {
+    "B1": "Save a selected screenshot alone or with optional note as a personal undated inbox Task without extra mandatory fields. The same registered account can find the image and view it on a different device after refresh. Preserve it on move to Today and completion; ordinary tasks/links remain compatible.",
+    "B2": "Authenticate and authorize image bytes and metadata on the server for current personal owner only. Reject unrelated accounts, anonymous callers and workspace or guessed IDs, prevent shared/public paths and cache or log leaks. Clarify guest and account-change behavior.",
+    "B3": "Bound input size and decoded dimensions, validate actual supported image data, handle malformed payloads, minimize sensitive metadata, avoid sending image payloads in list queries. Use synthetic nonprivate fixtures.",
+    "B4": "Keep photo/task writes consistent through invalid file, save failure and retry after lost response. Do not leave phantom tasks, duplicate submissions on replay of the same upload or orphaned data. Define deletion and account lifecycle behavior.",
+    "B5": "Minimal compatible schema draft and API contract for mobile including response/error shapes and rollout, test authenticated create/read on independent sessions, denials, input limits, rollback/retry, cleanup and existing tasks with integration and full backend tests. No deployment, live data or production changes."
+  },
+  "source": "ee68844a6b5b65dad2af5d489c1b73b8cfe48581b30f94f743a63e0f7f7c6f1c",
+  "implementation": "개인 기록함 캡처 v2. 상세 계약은 dooit-backend/docs/contracts/inbox-image-2026-12-30.md다. POST /api/v1/tasks/inbox-image에 등록 계정 Bearer와 의도별 소문자 UUID v4 Idempotency-Key, JSON {imageBase64, note?}만 받는다. TaskCreationService에서 개인·비공유·날짜 없는 TODO/INBOX 한 건에 ‘캡처한 이미지’ 제목, description=선택 메모(원문 UTF-16 255 이하, blank는 null), allDay=false와 notificationEnabled=false를 설정한다. 201 ApiResponse<TaskResponse>와 개인 사진 Task에만 hasImage=true를 반환한다. 기존 /inbox, 단건, Today, Done, 검색, 편집, 상태 전환에서 ID와 사진을 보존한다. 새 GET /api/v1/tasks/{id}/image는 그 Task를 열 때만 200 ApiResponse<{taskId,mediaType,imageBase64}>를 반환한다. 두 경로와 재전송은 검증된 JWT의 sub·REGISTERED와 CurrentUserService.requireUser의 현재 등록 사용자, Task 소유자, PERSONAL, workspace 없음, 영수증 소유자를 서버에서 확인한다. 일반 개인 Task 조회·집계·수정·삭제·반환과 관련 POST 기록 재생에도 인증 당시 sub·accountType을 고정한다. PersonalTaskAccess.withOwner는 게스트일 때만 최초 확인 후 쓰기 트랜잭션에서 승격과 같은 사용자 행을 잠그고 refresh한다. 유효 게스트 그대로일 때만 해당 행을 잠근 채 기존 작업과 DTO 구성을 마쳐 커밋한다. 승격이 먼저면 Task 접근 전 거절한다. 무인증·유형 누락/불일치 401, 유효 게스트의 사진 POST·GET 403, 타인·공유·미보유·삭제 404/20001, 잘못된 입력 400/10001, 키 충돌 409/10004, 크기 413/20005, 미지원 415/20006, 일시 포화 503/20007, 서버 실패 500/99999를 기존 fail envelope로 처리한다. 본문 5,600,000바이트, 파일과 정제 결과 각각 4 MiB, 한 변 4096과 600만 픽셀 상한 및 동시 처리 2건을 둔다. 정지 PNG/JPEG만 구조·헤더·전체 디코딩을 검증하고 메모리에서 픽셀만 다시 기록한다. TASK.HAS_IMAGE 기본 false, 별도 TASK_IMAGE(TASK_ID PK/FK CASCADE, 정제 바이트·MIME·입력 해시), TASK_IMAGE_RECEIPT(owner와 키 해시 unique, owner FK CASCADE, nullable TASK_ID unique FK SET NULL)를 사용한다. 검증 뒤 한 쓰기 트랜잭션에서 사용자 행 잠금과 재확인, 영수증 대조, Task·이미지·영수증 동시 저장 또는 전체 rollback을 수행한다. 같은 키·내용은 삭제 전 현재 상태로 201과 Idempotency-Replayed 헤더를 반환한다. 삭제된 키는 404로 재생성을 막고 계정 제거 시 정리한다. 목록은 바이트 조회 없이 플래그만 추가한다. 사진 행은 공개 피드·일괄 메일·외부 푸시·목표 여정 및 AI 요약에서 제외한다. 강제 로그 마스킹과 캐시 금지, 계정 전환 시 단말 취소·폐기가 필요하다. 모바일은 255단위 초과 원문과 선택을 보존해 전송 전에 안내하고, 확인한 최종 바이트를 재사용한다. 같은 ID 승격도 세대를 바꾸며 갱신·재시도·자격 정보 쓰기/삭제 직전까지 대조한다. 30초 이내 재개방도 목록을 재조회한다. 독립 검토 후 schema.sql과 수동 migration 초안, API·테스트를 구현하고 H2 인증 통합·전체 Gradle 검증과 후속 모바일 검토를 분리한다. 이번 작성 단계에서 배포·DB 적용·제품 구현을 수행하지 않는다.",
+  "verification": {
+    "B1": {
+      "method": "compare IDs and image access before and after second-session fetch and move",
+      "role": "verifier",
+      "prepared_input": "two login sessions for A and undated inbox before and after move + existing link-only task"
+    },
+    "B2": {
+      "method": "assert explicit denials and no sensitive response with mismatched or absent principal",
+      "role": "verifier",
+      "prepared_input": "A and B plus no session and shared workspace IDs in TaskOwnershipV1IntegrationTest style"
+    },
+    "B3": {
+      "method": "check decoded pixels, rejected bytes, list projection and metadata handling",
+      "role": "verifier",
+      "prepared_input": "tiny generated PNG and JPEG, invalid binary, excessive pixels, byte cap boundary, metadata sample"
+    },
+    "B4": {
+      "method": "count persisted rows after failure/retry and verify no read after deletion",
+      "role": "verifier",
+      "prepared_input": "rollback fixture and same-key replay, task and account removal in isolated test DB"
+    },
+    "B5": {
+      "method": "check versioned API, migration draft and tests against fixtures; record rollout limits",
+      "role": "verifier",
+      "prepared_input": "TaskV1Controller, TaskResponse, mobile task-api, build.gradle and Java25 H2 Gradle test"
+    }
+  },
+  "decisions": [
+    {
+      "dimension": "B1 생성과 편집",
+      "decision": "제목은 서버에서 ‘캡처한 이미지’로 고정하고 메모는 description에 담는다. 날짜 해석을 생략하고 기존 Task ID로 이동·완료·수정한다.",
+      "alternative": "기존 quick-capture에 합치면 메모의 날짜가 해석될 수 있고 전체 TaskRequest 제목 제약 완화는 일반 등록에도 영향을 준다.",
+      "evidence": "TaskRequest, TaskCreationService.createForOwner, Task.applyInitialStatus, TaskTxService와 모바일 inbox-capture.ts가 단건 TODO 재사용을 뒷받침한다. schema.sql의 DESCRIPTION은 255라 이미지 메모만 해당 한도를 둔다."
+    },
+    {
+      "dimension": "B1·B3 목록과 전송",
+      "decision": "기존 JSON 인증 클라이언트로 한 장만 보낸다. 개인 TaskResponse에 선택적 hasImage=true를 추가하고 열 때만 인증 GET으로 정제본을 미리 본다.",
+      "alternative": "multipart와 바이너리 응답은 base64 부담을 덜지만 현재 JSON 전용 통신 처리 확장이 필요하다. 반복 시간 초과나 메모리 압박이 관측되면 전송과 썸네일을 재검토한다.",
+      "evidence": "api-client.ts의 JSON.stringify, response.text, 재인증과 timeout 처리, TaskService.getInboxTasksForOwner·searchTasksForOwner의 조회 방식상 목록에 사진 본문을 포함하면 전체 조회 비용이 늘어난다."
+    },
+    {
+      "dimension": "B2 인증과 로그아웃",
+      "decision": "등록 계정만 쓴다. 단건 바이트는 Task·영수증·현재 사용자 일치, PERSONAL, workspace 없음 조건으로만 읽고 소유 경계 밖은 동일한 404를 준다. 계정 전환 시 단말 응답과 재시도를 폐기한다.",
+      "alternative": "JWT 존재나 공간 멤버십만으로 접근시키면 게스트와 공유 경계가 섞인다. 새 전역 세션 폐기 정책은 만들지 않는다.",
+      "evidence": "SecurityConfig, CurrentUserService.requireUser, User.accountType, TaskRepository.findByIdAndOwnerId, AuthService.logout 및 AUTH_CONTRACT.md를 대조했다. refresh session을 폐기해도 이미 발급된 access JWT가 즉시 무효화되지는 않는다."
+    },
+    {
+      "dimension": "B2 게스트 요청과 같은 ID의 승격",
+      "decision": "개인 Task 진입점에서 JWT의 sub·유형과 requireUser 결과를 대조한다. 게스트만 TransactionTemplate의 첫 DB 작업으로 UserRepository.findWithLockById와 잠금 refresh 후 동일한 유효 GUEST를 요구한다. 승격 시 401로 중단하며 통과 시 조회·집계·수정·반환 DTO 확정과 커밋까지 잠근다. 기존 등록 세션은 추가 잠금이 없다. 체크리스트 등 기존 POST 재생도 적중 후 권한을 재확인한다.",
+      "alternative": "현재 계정만 재조회하면 승격한 같은 ID를 허용하거나 검사 뒤에 승격할 수 있다. hasImage를 빼도 메모·검색 강조문이 남고 QueryDSL 한 곳만 고치면 단건·다건 수정이 빠진다. 잠금은 같은 게스트의 일반 요청과 승격 대기를 늘린다.",
+      "evidence": "TaskV1Controller의 인증과 TaskService.getInboxTasksForOwner·searchTasksForOwner·getTaskForOwner가 분리돼 있다. AuthService.promoteGuest의 사용자 잠금과 GuestAccountCleanupService의 refresh를 재사용한다. 3절과 7절에 TaskTxService·D-Day·목표·집중 계획 등 적용 위치와 H2 두 스레드의 인증 완료 → 승격 커밋 → 사진 커밋 → 게스트 재개 및 역순 대조를 명시했다."
+    },
+    {
+      "dimension": "B2 노출 차단",
+      "decision": "사진 행은 공개 ICS·일괄 메일 및 외부 푸시·목표 여정 집계와 요약 입력에서 제외한다. 본인이 직접 켠 알림의 로컬 제목은 유지한다. 관련 로그 본문·query·민감 헤더를 설정과 무관하게 차단하고 커밋 전 no-store를 적용한다.",
+      "alternative": "경로를 비공개로 보이게 하거나 기본 운영 로깅 값에만 의존하면 공개 피드, 로컬 로그, 이미 커밋된 응답을 통제할 수 없다.",
+      "evidence": "CalendarFeedService.appendEvent와 TaskMailRow가 제목을 쓴다. PushNotificationDispatchService는 기기 토큰으로 제목과 ID를 보내며 GoalJourneyService.fromTask와 GoalJourneySummaryService.summarize는 설명을 외부 제공자에게 넘길 수 있다. ApiRequestLoggingFilter와 ApiNoStoreCacheControlFilter의 처리도 대조했다."
+    },
+    {
+      "dimension": "B3 형식과 비용",
+      "decision": "요청 바이트·base64·실제 파일·크기·픽셀·출력과 동시 처리 수를 제한한다. 이미지 구조와 디코딩 결과를 확인하고 민감한 부가 정보 없이 PNG/JPEG 픽셀만 다시 저장한다.",
+      "alternative": "확장자·MIME 확인이나 원본 보존만으로는 손상, 과도한 디코딩 비용과 촬영 정보를 걸러낼 수 없다. 회전은 단말에서 픽셀로 반영한다.",
+      "evidence": "Java 25 도구 체인, application.yml 가상 스레드 설정 및 B3 합성 PNG·JPEG·메타데이터·경계 입력을 기준으로 정했다. 코덱 메모리와 실제 처리량은 구현 뒤 확인한다."
+    },
+    {
+      "dimension": "B4 저장과 동시성",
+      "decision": "이미지 경로를 일반 IdempotencyFilter에 넣지 않는다. 정제 뒤 UserRepository.findWithLockById로 소유자를 잠그고 DB 고유 제약과 동일 트랜잭션에서 현재 결과를 확정한다. 응답 유실 시 키를 재사용하고 다른 유효 본문은 409다.",
+      "alternative": "응답 캐시만 쓰면 Task 커밋 직후 장애 구간과 여러 인스턴스의 동시 저장을 보호하지 못한다. 파일 저장소 분리는 부분 실패 보상을 요구한다.",
+      "evidence": "IdempotencyFilter.doFilterInternal은 체인 후 기록을 저장하고 JVM 내부 잠금을 쓴다. GoalDirectLogService.create와 GoalDirectLogV1Controller는 DB 잠금·본문 해시·201 재전송 선례다."
+    },
+    {
+      "dimension": "B4 삭제 수명",
+      "decision": "Task 삭제 시 사진과 요청 해시를 CASCADE로 제거한다. 별도 영수증의 Task ID를 null로 두어 같은 키 재전송은 404로 닫는다. 사용자 삭제 시 영수증도 제거한다.",
+      "alternative": "파일과 키를 한 행에 넣고 함께 지우면 삭제한 사진을 지연 재시도가 되살린다. 참조만 끊으면 파일이 남는다.",
+      "evidence": "TaskTxService.deleteTxForOwner는 비반복 Task를 물리 삭제한다. schema.sql의 TASK 소유자·작성자 FK와 GuestAccountCleanupService를 대조했다. 등록 계정 삭제 API는 없어 격리 DB 정리를 시험한다."
+    },
+    {
+      "dimension": "B5 적용과 검증",
+      "decision": "기존 schema.sql과 수동 migration 초안을 맞춘다. 두 로그인 세션·타인·게스트·공유·크기·재전송·강제 실패·정리와 구 앱 회귀를 집중 검증한 뒤 전체 Gradle 테스트를 실행한다. 서버 검증이 모바일 활성화보다 먼저다.",
+      "alternative": "모바일을 먼저 열거나 H2 결과로 운영 DDL과 MySQL 경합까지 통과로 판단하지 않는다. 구 서버 복귀 때도 새 보호 경로와 데이터를 유지해야 한다.",
+      "evidence": "build.gradle, test create-drop·SQL init never, prod validate, MIGRATION_HISTORY.md, TaskOwnershipV1IntegrationTest와 SchemaHealthIndicator를 대조했다. 실제 DDL·제품 테스트·독립 검토는 후속 범위다."
+    }
+  ],
+  "questions": []
+}

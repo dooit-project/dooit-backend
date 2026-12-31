@@ -15,9 +15,18 @@ import java.util.Optional;
 
 public interface TaskRepository extends JpaRepository<Task, Long>, TaskRepositoryCustom {
 
+    String OWNER_ACCESS = """
+            t.owner.id = :ownerId and (t.hasImage = false or (
+                t.scope = pj.dooit.common.domain.ResourceScope.PERSONAL and t.workspace is null
+                and exists (select r.id from TaskImageReceipt r join r.owner u
+                    where r.task = t and u.id = :ownerId
+                      and u.accountType = pj.dooit.user.domain.AccountType.REGISTERED and u.mergedIntoUserId is null)))
+            """;
+    String OWNED_TASK = "t.scope = pj.dooit.common.domain.ResourceScope.PERSONAL and " + OWNER_ACCESS;
+
     @Query("""
             select t from Task t
-            where t.owner.id = :ownerId and t.linkedGoalId = :goalId
+            where t.owner.id = :ownerId and t.linkedGoalId = :goalId and t.hasImage = false
               and t.scope = pj.dooit.common.domain.ResourceScope.PERSONAL
               and t.status = pj.dooit.task.domain.TaskStatus.DONE and t.recurrenceSeries is null
               and t.completedAt >= :from and t.completedAt < :toExclusive
@@ -26,13 +35,16 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskRepositor
             """)
     List<Task> findGoalJourneyCompletions(Long ownerId, Long goalId, LocalDateTime from, LocalDateTime toExclusive);
 
-    @EntityGraph(attributePaths = "ddayGoal")
     default List<Task> findByOwnerId(Long ownerId) {
         return findByOwnerIdAndScope(ownerId, ResourceScope.PERSONAL);
     }
 
-    @EntityGraph(attributePaths = "ddayGoal")
+    @EntityGraph(attributePaths = {"ddayGoal", "recurrenceSeries"})
+    @Query("select t from Task t where t.scope = :scope and " + OWNER_ACCESS)
     List<Task> findByOwnerIdAndScope(Long ownerId, ResourceScope scope);
+
+    @Query("select t from Task t where t.id in :ids and " + OWNED_TASK)
+    List<Task> findOwnedTasks(List<Long> ids, Long ownerId);
 
     List<Task> findByRecurrenceSeriesIdOrderByOccurrenceDateAscIdAsc(Long recurrenceSeriesId);
 
@@ -63,14 +75,18 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskRepositor
         return findByIdAndOwnerIdAndScope(id, ownerId, ResourceScope.PERSONAL);
     }
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select t from Task t where t.id = :id and t.owner.id = :ownerId and t.scope = pj.dooit.common.domain.ResourceScope.PERSONAL")
-    Optional<Task> findForGoalLinkUpdate(Long id, Long ownerId);
-
+    @EntityGraph(attributePaths = {"ddayGoal", "recurrenceSeries"})
+    @Query("select t from Task t where t.id = :id and t.scope = :scope and " + OWNER_ACCESS)
     Optional<Task> findByIdAndOwnerIdAndScope(Long id, Long ownerId, ResourceScope scope);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from Task t where t.id = :id and " + OWNED_TASK)
+    Optional<Task> findForGoalLinkUpdate(Long id, Long ownerId);
+
+    @Query("select t from Task t where t.id = :id and t.workspace.id = :workspaceId and t.scope = :scope and t.hasImage = false")
     Optional<Task> findByIdAndWorkspaceIdAndScope(Long id, Long workspaceId, ResourceScope scope);
 
+    @Query("select t from Task t where t.workspace.id = :workspaceId and t.scope = :scope and t.hasImage = false")
     List<Task> findByWorkspaceIdAndScope(Long workspaceId, ResourceScope scope);
 
     @EntityGraph(attributePaths = {"ddayGoal", "recurrenceSeries"})
@@ -78,7 +94,7 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskRepositor
             select task
             from Task task
             where task.owner.id = :ownerId
-              and task.scope = :scope
+              and task.scope = :scope and task.hasImage = false
               and task.startAt is not null
               and task.completedAt is null
               and (task.recurrenceException is null or task.recurrenceException <> pj.dooit.task.domain.RecurrenceExceptionType.SKIPPED)
@@ -98,7 +114,7 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskRepositor
             select task
             from Task task
             where task.workspace.id = :workspaceId
-              and task.scope = :scope
+              and task.scope = :scope and task.hasImage = false
               and task.startAt is not null
               and task.completedAt is null
               and (task.recurrenceException is null or task.recurrenceException <> pj.dooit.task.domain.RecurrenceExceptionType.SKIPPED)
@@ -117,5 +133,6 @@ public interface TaskRepository extends JpaRepository<Task, Long>, TaskRepositor
         return existsByIdAndOwnerIdAndScope(id, ownerId, ResourceScope.PERSONAL);
     }
 
+    @Query("select count(t) > 0 from Task t where t.id = :id and t.scope = :scope and " + OWNER_ACCESS)
     boolean existsByIdAndOwnerIdAndScope(Long id, Long ownerId, ResourceScope scope);
 }

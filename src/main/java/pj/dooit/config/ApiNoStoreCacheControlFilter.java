@@ -20,7 +20,8 @@ public class ApiNoStoreCacheControlFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith("/api/");
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        return !path.startsWith("/api/") && !path.contains("%") && !path.contains(";");
     }
 
     @Override
@@ -29,12 +30,9 @@ public class ApiNoStoreCacheControlFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        try {
-            filterChain.doFilter(request, response);
-        } finally {
-            response.setHeader(HttpHeaders.CACHE_CONTROL, NO_STORE);
-            response.setHeader(HttpHeaders.PRAGMA, "no-cache");
-            response.setHeader(HttpHeaders.EXPIRES, "0");
-        }
+        response.setHeader(HttpHeaders.CACHE_CONTROL, NO_STORE);
+        response.setHeader(HttpHeaders.PRAGMA, "no-cache");
+        response.setHeader(HttpHeaders.EXPIRES, "0");
+        filterChain.doFilter(request, response);
     }
 }

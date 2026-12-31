@@ -63,7 +63,7 @@ public class PushNotificationDispatchService {
         LocalDate to = windowEnd.toLocalDate();
         int sentCount = 0;
         for (TaskNotificationCandidateResponse candidate : taskService.getNotificationCandidatesForOwner(from, to, owner)) {
-            if (candidate.scheduledAt() == null
+            if (Boolean.TRUE.equals(candidate.task().hasImage()) || candidate.scheduledAt() == null
                     || candidate.scheduledAt().isBefore(now)
                     || candidate.scheduledAt().isAfter(windowEnd)
                     || pushNotificationHistoryService.shouldSkipServerPush(
@@ -99,7 +99,7 @@ public class PushNotificationDispatchService {
                     member.getUser(),
                     member.getWorkspace()
             )) {
-                if (candidate.scheduledAt() == null
+                if (Boolean.TRUE.equals(candidate.task().hasImage()) || candidate.scheduledAt() == null
                         || candidate.scheduledAt().isBefore(now)
                         || candidate.scheduledAt().isAfter(windowEnd)
                         || pushNotificationHistoryService.shouldSkipServerPush(

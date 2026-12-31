@@ -83,6 +83,21 @@ public class TaskCreationService {
     }
 
     private TaskResponse create(TaskRequest req, User owner, SharedWorkspace workspace, LocalDate plannedDate) {
+        Task task = prepare(req, owner, workspace, plannedDate);
+        Task saved = taskRepository.save(task);
+        return TaskResponse.from(saved);
+    }
+
+    @Transactional
+    Task createInboxImage(User owner, String note) {
+        TaskRequest request = new TaskRequest("캡처한 이미지", note, TaskType.TODO, null, null,
+                null, false, false, null, null);
+        Task task = prepare(request, owner, null, null);
+        task.markNewImage();
+        return taskRepository.save(task);
+    }
+
+    private Task prepare(TaskRequest req, User owner, SharedWorkspace workspace, LocalDate plannedDate) {
         req.validate();
         Task task = Task.builder()
                 .title(req.title())
@@ -125,8 +140,7 @@ public class TaskCreationService {
         if (plannedDate != null) {
             task.planTodo(plannedDate);
         }
-        Task saved = taskRepository.save(task);
-        return TaskResponse.from(saved);
+        return task;
     }
 
 }

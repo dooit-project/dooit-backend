@@ -53,7 +53,7 @@ class ApiRequestLoggingFilterTest {
     @DisplayName("API 오류 응답 한글 payload는 UTF-8로 유지한다")
     void doFilterInternal_keepsKoreanErrorPayloadAsUtf8(CapturedOutput output) throws Exception {
         properties.setPayloadEnabled(true);
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/tasks");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/example");
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = (servletRequest, servletResponse) -> {
             servletResponse.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -73,7 +73,7 @@ class ApiRequestLoggingFilterTest {
     @DisplayName("전문 로깅은 request/response 민감 값을 마스킹한다")
     void doFilterInternal_masksSensitivePayload(CapturedOutput output) throws Exception {
         properties.setPayloadEnabled(true);
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/tasks");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/example");
         request.setContentType(MediaType.APPLICATION_JSON_VALUE);
         request.addHeader("Authorization", "Bearer raw-token");
         request.setContent("{\"email\":\"user@example.com\",\"password\":\"plain-password\"}".getBytes(StandardCharsets.UTF_8));
@@ -86,7 +86,7 @@ class ApiRequestLoggingFilterTest {
         filter.doFilter(request, response, chain);
 
         assertThat(output).contains("API_REQUEST_IN", "API_RESPONSE_OUT");
-        assertThat(output).contains("  method    : POST", "  path      : /api/v1/tasks");
+        assertThat(output).contains("  method    : POST", "  path      : /api/v1/example");
         assertThat(output).contains("  requestBody  : ", "  responseBody : ");
         assertThat(output).contains("[MASKED]");
         assertThat(output).doesNotContain("user@example.com", "plain-password", "raw-token", "issued-token");
@@ -114,7 +114,7 @@ class ApiRequestLoggingFilterTest {
     @Test
     @DisplayName("헤더는 과하게 마스킹하지 않고 검색어 query parameter는 마스킹한다")
     void doFilterInternal_masksQueryWithoutOverMaskingHeaders(CapturedOutput output) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/tasks/search");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/example/search");
         request.setQueryString("q=private-search&date=2026-07-28");
         request.setContentType(MediaType.APPLICATION_JSON_VALUE);
         request.addHeader("Authorization", "Bearer raw-token");
@@ -142,6 +142,8 @@ class ApiRequestLoggingFilterTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "/api/v1/tasks", "/api/v1/tasks/search", "/api/v1/tasks/inbox-image", "/api/v1/tasks/12/image",
+            "/api/v1/%74asks/12/image", "/api/v1/auth/login", "/api/v1/dday-goals/1/tasks", "/api/v1/daily-plans",
             "/api/v1/goals", "/api/v1/goals/draft", "/api/v1/goals/1/plan-draft",
             "/api/v1/goals/1/adjustment-draft", "/api/v1/goals/1/journey-summary",
             "/api/v1/goals/1/journey", "/api/v1/goal-plans/1",
@@ -159,6 +161,7 @@ class ApiRequestLoggingFilterTest {
         request.setContextPath("/backend");
         request.addHeader("Authorization", "private-bearer-token");
         request.addHeader("Cookie", "private-cookie");
+        request.addHeader("Idempotency-Key", "private-key");
         request.addHeader("X-API-Key", "private-api-key");
         request.setQueryString("motivation=private-query&unknown=private-unknown-query");
         request.setContentType(MediaType.APPLICATION_JSON_VALUE);

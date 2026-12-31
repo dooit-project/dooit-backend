@@ -58,3 +58,14 @@ Last updated: 2026-10-18
 | 2026-08-17 01:40 KST | `docs/db/migrations/20260813_add_shared_workspace.sql` | local production Docker MySQL | 성공. `SHARED_WORKSPACE`, `WORKSPACE_MEMBER` 테이블 생성 확인 |
 | 2026-08-17 01:40 KST | `docs/db/migrations/20260813_add_task_template.sql` | local production Docker MySQL | 성공. `TASK_TEMPLATE` 테이블 생성 확인 |
 | 2026-08-10 20:18 KST | `docs/db/migrations/20260809_add_guest_account_columns.sql` | local production Docker MySQL | 성공. `APP_USER` 게스트 컬럼 추가, email/password/displayName nullable 전환, `IDX_APP_USER_ACCOUNT_TYPE_EXPIRES` 생성 확인 |
+
+## 공유 노트 추가 초안 — 2026-12-13
+
+`20261213_add_workspace_note.sql`: 미실행. 새 두 테이블의 additive DDL 초안만 추가했다. 실제 MySQL DDL/FK·잠금 검증과 운영 적용은 별도 승인 후 수행한다. 앱 rollback 시 노트 테이블은 보존한다.
+
+## 2026-12-30 개인 기록함 사진 동기화 (미적용 초안)
+
+[수동 SQL](migrations/20261230_add_task_image.sql)은 기존 Task의 HAS_IMAGE를 false로 두고 사진과 재전송 영수증을 분리한다.
+[API 계약 6절](../contracts/inbox-image-2026-12-30.md)에 따라 백업 복구, 격리 MySQL의 신규·기존 schema 및 FK 삭제 동작,
+서버 validate와 비공개 출력 보호를 검증한 뒤 모바일을 활성화한다. 구 앱은 선택 필드를 무시할 수 있다.
+되돌릴 때는 신규 업로드를 중단하고 기존 데이터와 공개 출력 차단을 유지한다. 운영 적용·배포 이력은 없다.

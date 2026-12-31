@@ -33,10 +33,11 @@ public class ApiRequestLoggingFilter extends OncePerRequestFilter {
     static final String REQUEST_ID_HEADER = "X-Request-Id";
     private static final String REQUEST_ID_MDC_KEY = "requestId";
     private static final Set<String> PRIVATE_PLANNING_HEADERS = Set.of(
-            "authorization", "cookie", "set-cookie", "proxy-authorization", "x-api-key");
+            "authorization", "idempotency-key", "cookie", "set-cookie", "proxy-authorization", "x-api-key");
     // These resources contain private planning and practice text, including future AI drafts.
     // This minimum protection must survive replacement of configurable exclusions.
     private static final Set<String> PRIVATE_PLANNING_PATHS = Set.of(
+            "/api/v1/tasks", "/api/v1/dday-goals", "/api/v1/daily-plans", "/api/v1/auth",
             "/api/v1/goals", "/api/v1/goal-plans", "/api/v1/goal-plan-occurrences",
             "/api/v1/goal-direct-logs", "/api/v1/personal-systems", "/api/v1/personal-system-occurrences");
 
@@ -100,7 +101,7 @@ public class ApiRequestLoggingFilter extends OncePerRequestFilter {
                         : sanitizeQuery(request.getQueryString()),
                 clientIp(request),
                 headerValue(request, "User-Agent"),
-                requestHeaders(request, privatePlanning)
+                requestHeaders(request)
         ));
 
         try {
@@ -115,7 +116,7 @@ public class ApiRequestLoggingFilter extends OncePerRequestFilter {
                     elapsedMs,
                     requestBody(requestWrapper, applicationPath),
                     responseBody(responseWrapper, applicationPath),
-                    responseHeaders(responseToUse, privatePlanning)
+                    responseHeaders(responseToUse)
             ));
             try {
                 if (responseWrapper != null) {
@@ -236,14 +237,14 @@ public class ApiRequestLoggingFilter extends OncePerRequestFilter {
         return sanitized.toString();
     }
 
-    private Map<String, String> requestHeaders(HttpServletRequest request, boolean privatePlanning) {
+    private Map<String, String> requestHeaders(HttpServletRequest request) {
         Map<String, String> headers = new LinkedHashMap<>();
         Collections.list(request.getHeaderNames()).forEach(name ->
                 headers.put(
                         name,
                         sanitizer.sanitizeExactValue(
                                 name,
-                                protectPlanningHeader(name, request.getHeader(name), privatePlanning),
+                                protectPlanningHeader(name, request.getHeader(name)),
                                 properties.getSensitiveHeaders(),
                                 properties.getMaxPayloadLength()
                         )
@@ -252,14 +253,14 @@ public class ApiRequestLoggingFilter extends OncePerRequestFilter {
         return headers;
     }
 
-    private Map<String, String> responseHeaders(HttpServletResponse response, boolean privatePlanning) {
+    private Map<String, String> responseHeaders(HttpServletResponse response) {
         Map<String, String> headers = new LinkedHashMap<>();
         response.getHeaderNames().forEach(name ->
                 headers.put(
                         name,
                         sanitizer.sanitizeExactValue(
                                 name,
-                                protectPlanningHeader(name, response.getHeader(name), privatePlanning),
+                                protectPlanningHeader(name, response.getHeader(name)),
                                 properties.getSensitiveHeaders(),
                                 properties.getMaxPayloadLength()
                         )
@@ -360,13 +361,14 @@ public class ApiRequestLoggingFilter extends OncePerRequestFilter {
                 || properties.getPayloadExcludedPaths().stream().anyMatch(path::startsWith);
     }
 
-    private String protectPlanningHeader(String name, String value, boolean privatePlanning) {
-        return privatePlanning ? sanitizer.sanitizeExactValue(name, value, PRIVATE_PLANNING_HEADERS,
-                properties.getMaxPayloadLength()) : value;
+    private String protectPlanningHeader(String name, String value) {
+        return sanitizer.sanitizeExactValue(name, value, PRIVATE_PLANNING_HEADERS,
+                properties.getMaxPayloadLength());
     }
 
-    private boolean isPrivatePlanningPath(String path) {
-        return PRIVATE_PLANNING_PATHS.stream().anyMatch(root -> path.equals(root) || path.startsWith(root + "/"));
+    public static boolean isPrivatePlanningPath(String path) {
+        return path.contains("%") || path.contains(";") || path.contains("//") || path.contains("/.")
+                || PRIVATE_PLANNING_PATHS.stream().anyMatch(root -> path.equals(root) || path.startsWith(root + "/"));
     }
 
     private int requestCacheLimit() {

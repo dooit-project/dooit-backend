@@ -32,6 +32,10 @@ public enum ErrorCode {
     TASK_TEMPLATE_NOT_FOUND(HttpStatus.NOT_FOUND, 20003, "Task 템플릿을 찾을 수 없습니다."),
     TASK_CHECKLIST_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, 20004, "Task checklist item을 찾을 수 없습니다."),
 
+    TASK_IMAGE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, 20005, "이미지 용량이나 해상도를 줄여 주세요."),
+    TASK_IMAGE_UNSUPPORTED(HttpStatus.UNSUPPORTED_MEDIA_TYPE, 20006, "PNG 또는 JPEG 이미지 한 장을 선택해 주세요."),
+    TASK_IMAGE_BUSY(HttpStatus.SERVICE_UNAVAILABLE, 20007, "잠시 후 다시 시도해 주세요."),
+
     // D-Day
     DDAY_GOAL_NOT_FOUND(HttpStatus.NOT_FOUND, 30001, "D-Day 목표를 찾을 수 없습니다."),
 
@@ -41,6 +45,9 @@ public enum ErrorCode {
     // Workspace
     WORKSPACE_NOT_FOUND(HttpStatus.NOT_FOUND, 50001, "공유 workspace를 찾을 수 없습니다."),
     WORKSPACE_MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, 50002, "공유 workspace 멤버를 찾을 수 없습니다."),
+    WORKSPACE_NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, 50003, "공유 노트를 찾을 수 없습니다."),
+    WORKSPACE_NOTE_ITEM_NOT_FOUND(HttpStatus.NOT_FOUND, 50004, "공유 노트 항목을 찾을 수 없습니다."),
+    WORKSPACE_NOTE_CONFLICT(HttpStatus.CONFLICT, 50005, "공유 노트가 변경되었습니다. 새로고침 후 다시 시도해주세요."),
 
     // Personal System
     PERSONAL_SYSTEM_NOT_FOUND(HttpStatus.NOT_FOUND, 60001, "개인 시스템을 찾을 수 없습니다."),

@@ -23,6 +23,7 @@ public record TaskMailRow(
 
     public static List<TaskMailRow> from(List<TaskResponse> tasks) {
         return tasks.stream()
+                .filter(task -> !Boolean.TRUE.equals(task.hasImage()))
                 .map(TaskMailRow::from)
                 .toList();
     }

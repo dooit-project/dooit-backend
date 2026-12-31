@@ -6,6 +6,9 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import pj.dooit.task.service.PersonalTaskAccess;
+import pj.dooit.task.service.TaskChecklistItemService;
 import pj.dooit.config.CorsConfig;
 
 import java.time.Duration;
@@ -24,8 +27,11 @@ class IdempotencyConcurrencyTest {
     void failedRequestDoesNotSplitLockBetweenWaitingAndNewRequests() throws Exception {
         var beans = new StaticListableBeanFactory();
         beans.addBean("repository", mock(IdempotencyRecordRepository.class));
+        beans.addBean("decoder", (JwtDecoder) token -> Jwt.withTokenValue(token)
+                .header("alg", "none").subject("1").claim("accountType", "REGISTERED").build());
         var filter = new IdempotencyFilter(beans.getBeanProvider(IdempotencyRecordRepository.class),
-                beans.getBeanProvider(JwtDecoder.class));
+                beans.getBeanProvider(JwtDecoder.class), beans.getBeanProvider(PersonalTaskAccess.class),
+                beans.getBeanProvider(TaskChecklistItemService.class));
         var firstEntered = new CountDownLatch(1);
         var releaseFirst = new CountDownLatch(1);
         var secondEntered = new CountDownLatch(1);
@@ -77,6 +83,7 @@ class IdempotencyConcurrencyTest {
     private FutureTask<Void> request(IdempotencyFilter filter, FilterChain chain) {
         return new FutureTask<>(() -> {
             var request = new MockHttpServletRequest("POST", "/api/v1/tasks");
+            request.addHeader("Authorization", "Bearer test");
             request.addHeader(CorsConfig.IDEMPOTENCY_KEY_HEADER, "same-key");
             request.setContent("{}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             filter.doFilter(request, new MockHttpServletResponse(), chain);

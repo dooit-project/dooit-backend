@@ -35,6 +35,9 @@ import pj.dooit.user.exception.UserEmailAlreadyExistsException;
 import pj.dooit.workspace.exception.WorkspaceMemberNotFoundException;
 import pj.dooit.workspace.exception.WorkspaceNotFoundException;
 import pj.dooit.workspace.exception.WorkspaceValidationException;
+import pj.dooit.workspace.exception.WorkspaceNoteNotFoundException;
+import pj.dooit.workspace.exception.WorkspaceNoteItemNotFoundException;
+import pj.dooit.workspace.exception.WorkspaceNoteConflictException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.CacheControl;
@@ -55,6 +58,24 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @Slf4j
 @RestControllerAdvice
 public class ApiExceptionHandler {
+
+    @ExceptionHandler(WorkspaceNoteNotFoundException.class)
+    public ResponseEntity<ApiResponse<?>> handleWorkspaceNoteNotFound(WorkspaceNoteNotFoundException e) {
+        return ResponseEntity.status(ErrorCode.WORKSPACE_NOTE_NOT_FOUND.getStatus())
+                .body(ApiResponse.failure(ErrorCode.WORKSPACE_NOTE_NOT_FOUND));
+    }
+
+    @ExceptionHandler(WorkspaceNoteItemNotFoundException.class)
+    public ResponseEntity<ApiResponse<?>> handleWorkspaceNoteItemNotFound(WorkspaceNoteItemNotFoundException e) {
+        return ResponseEntity.status(ErrorCode.WORKSPACE_NOTE_ITEM_NOT_FOUND.getStatus())
+                .body(ApiResponse.failure(ErrorCode.WORKSPACE_NOTE_ITEM_NOT_FOUND));
+    }
+
+    @ExceptionHandler(WorkspaceNoteConflictException.class)
+    public ResponseEntity<ApiResponse<?>> handleWorkspaceNoteConflict(WorkspaceNoteConflictException e) {
+        return ResponseEntity.status(ErrorCode.WORKSPACE_NOTE_CONFLICT.getStatus())
+                .body(ApiResponse.failure(ErrorCode.WORKSPACE_NOTE_CONFLICT));
+    }
 
     /**
      * Bean Validation 에러 처리 (MVC)
@@ -382,8 +403,13 @@ public class ApiExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<?>> handleException(Exception e) {
-        log.error("Unhandled Exception", e);
+    public ResponseEntity<ApiResponse<?>> handleException(Exception e, jakarta.servlet.http.HttpServletRequest request) {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        if (pj.dooit.common.logging.ApiRequestLoggingFilter.isPrivatePlanningPath(path)) {
+            log.error("Unhandled Exception type={}", e.getClass().getSimpleName());
+        } else {
+            log.error("Unhandled Exception", e);
+        }
         return ResponseEntity.internalServerError().body(ApiResponse.failure(ErrorCode.INTERNAL_ERROR));
     }
 

@@ -23,6 +23,38 @@ import static org.hamcrest.Matchers.hasItem;
 @ActiveProfiles("test")
 class OpenApiDocumentationIntegrationTest {
 
+
+    @Test
+    @DisplayName("인증 문서는 실제 상태 코드와 응답 본문을 제공한다")
+    void apiDocs_authSuccessResponses() throws Exception {
+        String[] createdPaths = {"/api/v1/auth/register", "/api/v1/auth/guest"};
+        for (String path : createdPaths) {
+            mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.paths['" + path + "'].post.responses['201'].content.*.schema").exists())
+                    .andExpect(jsonPath("$.paths['" + path + "'].post.responses['400']").exists());
+        }
+        String[] okPaths = {"/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/guest/refresh",
+                "/api/v1/auth/logout", "/api/v1/auth/password-reset/request",
+                "/api/v1/auth/password-reset/verify", "/api/v1/auth/password-reset/confirm"};
+        for (String path : okPaths) {
+            mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.paths['" + path + "'].post.responses['200'].content.*.schema").exists())
+                    .andExpect(jsonPath("$.paths['" + path + "'].post.responses['401']").exists());
+        }
+    }
+
+    @Test
+    @DisplayName("인증 성공 문서에 토큰과 사용자 응답 계약이 포함된다")
+    void apiDocs_authTokenSchema() throws Exception {
+        mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.schemas.TokenResponse.properties.tokenType").exists())
+                .andExpect(jsonPath("$.components.schemas.TokenResponse.properties.accessToken").exists())
+                .andExpect(jsonPath("$.components.schemas.TokenResponse.properties.expiresAt").exists())
+                .andExpect(jsonPath("$.components.schemas.TokenResponse.properties.refreshToken").exists())
+                .andExpect(jsonPath("$.components.schemas.TokenResponse.properties.refreshExpiresAt").exists())
+                .andExpect(jsonPath("$.components.schemas.TokenResponse.properties.user").exists());
+    }
+
     @Test
     void apiDocs_quickCaptureSelectedType() throws Exception {
         mockMvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
@@ -169,7 +201,7 @@ class OpenApiDocumentationIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/v1/tasks'].get.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/tasks'].get.responses['401'].description").value("인증 필요"))
                 .andExpect(jsonPath(
-                        "$.paths['/api/v1/tasks'].get.responses['401'].content['application/json'].schema.$ref"
+                        "$.paths['/api/v1/tasks'].get.responses['401'].content.*.schema.$ref"
                 ).exists())
                 .andExpect(jsonPath("$.paths['/api/v1/tasks'].post.parameters[*].name")
                         .value(hasItem(CorsConfig.IDEMPOTENCY_KEY_HEADER)))
@@ -251,6 +283,12 @@ class OpenApiDocumentationIntegrationTest {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.components.schemas.TaskRequest.description").value("Task 생성/수정 요청"))
+                .andExpect(jsonPath("$.paths['/api/v1/tasks/inbox-image'].post.parameters[0].required").value(true))
+                .andExpect(jsonPath("$.paths['/api/v1/tasks/inbox-image'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/tasks/inbox-image'].post.responses['413']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/tasks/{id}/image'].get.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.components.schemas.TaskResponse.properties.hasImage.readOnly").value(true))
+                .andExpect(jsonPath("$.components.schemas.TaskRequest.properties.hasImage").doesNotExist())
                 .andExpect(jsonPath("$.components.schemas.TaskResponse.description").value("Task 응답"))
                 .andExpect(jsonPath("$.components.schemas.TaskResponse.properties.status.enum[0]").value("INBOX"))
                 .andExpect(jsonPath("$.components.schemas.TaskResponse.properties.createdAt.format").value("date-time"))

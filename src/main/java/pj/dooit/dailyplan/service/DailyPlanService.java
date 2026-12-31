@@ -47,9 +47,8 @@ public class DailyPlanService {
         }
 
         List<Long> plannedFocusTaskIds = plannedFocusTaskIds(dailyPlan);
-        Map<Long, Task> tasksById = taskRepository.findAllById(plannedFocusTaskIds)
+        Map<Long, Task> tasksById = taskRepository.findOwnedTasks(plannedFocusTaskIds, ownerId)
                 .stream()
-                .filter(task -> task.getOwner() != null && ownerId.equals(task.getOwner().getId()))
                 .collect(Collectors.toMap(Task::getId, Function.identity()));
 
         int completedCount = 0;

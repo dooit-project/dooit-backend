@@ -22,6 +22,11 @@ public interface GoalPlanOccurrenceRepository extends JpaRepository<GoalPlanOccu
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GoalPlanOccurrence> findByIdAndOwnerId(Long id, Long ownerId);
 
+    // Deliberately separate from the command lookup: GET must never acquire a write lock.
+    @EntityGraph(attributePaths = "plan")
+    @org.springframework.data.jpa.repository.Query("select o from GoalPlanOccurrence o where o.linkedTaskId = :taskId")
+    List<GoalPlanOccurrence> findAllForTaskRead(Long taskId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GoalPlanOccurrence> findByLinkedTaskId(Long taskId);
 }

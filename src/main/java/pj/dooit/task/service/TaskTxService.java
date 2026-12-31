@@ -12,6 +12,7 @@ import pj.dooit.task.domain.DeferReason;
 import pj.dooit.task.domain.RecurrenceEditScope;
 import pj.dooit.task.domain.RecurrenceExceptionType;
 import pj.dooit.task.domain.Task;
+import pj.dooit.task.domain.TaskImageNote;
 import pj.dooit.task.domain.TaskStatus;
 import pj.dooit.task.domain.TaskType;
 import pj.dooit.task.domain.TodayOrderDirection;
@@ -53,7 +54,7 @@ public class TaskTxService {
         Task task = taskRepository.findById(id)
                 .orElseThrow(() -> new TaskNotFoundException(id));
 
-        applyGoalRequest(task, req);
+        prepareUpdate(task, req);
         LocalDate previousPlannedDate = task.getPlannedDate();
         task.update(
                 req.title(),
@@ -80,7 +81,7 @@ public class TaskTxService {
     public Task updateTxForOwner(Long id, TaskRequest req, User owner, RecurrenceEditScope recurrenceScope) {
         validateNoRecurrenceRuleUpdate(req);
         Task task = findTaskForOwner(id, owner);
-        applyGoalRequest(task, req);
+        prepareUpdate(task, req);
         RecurrenceEditScope effectiveScope = normalizeScope(recurrenceScope);
         if (!isRecurringOccurrence(task) || effectiveScope == RecurrenceEditScope.THIS) {
             LocalDate previousPlannedDate = task.getPlannedDate();
@@ -119,7 +120,7 @@ public class TaskTxService {
     ) {
         validateNoRecurrenceRuleUpdate(req);
         Task task = findTaskForWorkspace(id, workspace);
-        applyGoalRequest(task, req);
+        prepareUpdate(task, req);
         RecurrenceEditScope effectiveScope = normalizeScope(recurrenceScope);
         if (!isRecurringOccurrence(task) || effectiveScope == RecurrenceEditScope.THIS) {
             LocalDate previousPlannedDate = task.getPlannedDate();
@@ -561,7 +562,11 @@ public class TaskTxService {
         return task.getRecurrenceSeries() != null && task.getOccurrenceDate() != null;
     }
 
-    private void applyGoalRequest(Task task, TaskRequest request) {
+    private void prepareUpdate(Task task, TaskRequest request) {
+        // Validate after the scoped lookup, before any changes or a flush that could log the note.
+        if (task.hasImage() && !TaskImageNote.isValid(request.description())) {
+            throw new TaskValidationException("Invalid photo note");
+        }
         if (request.linkedGoalId() != null) {
             goalTaskLinkService.applyRequest(task, request);
         }

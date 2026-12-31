@@ -1,5 +1,7 @@
 package pj.dooit.task.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import pj.dooit.common.domain.ResourceScope;
 import pj.dooit.Constant;
 import pj.dooit.task.domain.Task;
 import pj.dooit.task.domain.DeferReason;
@@ -81,7 +83,10 @@ public record TaskResponse(
         @Schema(description = "수정 시각. 생성 직후에는 null입니다.", example = "2026-07-22T10:30:00", nullable = true)
         LocalDateTime updatedAt,
         @Schema(description = "연결된 개인 목표 ID. 일회성 Task 목표 연결이며 D-Day와 독립입니다.", nullable = true)
-        Long linkedGoalId
+        Long linkedGoalId,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "개인 사진이 있을 때만 true", accessMode = Schema.AccessMode.READ_ONLY)
+        Boolean hasImage
 ) {
     public TaskResponse(
             Long id,
@@ -94,13 +99,18 @@ public record TaskResponse(
             String category,
             LocalDateTime createdAt
     ) {
-        this(id, TaskType.defaultType(), title, description, startAt, endAt, allDay, unscheduled, category, null, true, null, null, null, null, null, null, 0, false, null, null, null, null, null, null, null, null, null, null, null, createdAt, null, null);
+        this(id, TaskType.defaultType(), title, description, startAt, endAt, allDay, unscheduled, category, null, true, null, null, null, null, null, null, 0, false, null, null, null, null, null, null, null, null, null, null, null, createdAt, null, null, null);
     }
 
     public static TaskResponse from(Task t) {
         var ddayGoal = t.getDdayGoal();
         var recurrenceSeries = t.getRecurrenceSeries();
+        Boolean image = null;
+        if (t.hasImage() && t.getScope() == ResourceScope.PERSONAL && t.getWorkspace() == null) {
+            image = true;
+        }
         return TaskResponse.builder()
+                .hasImage(image)
                 .id(t.getId())
                 .type(t.getType())
                 .title(t.getTitle())

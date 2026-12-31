@@ -1,7 +1,9 @@
 package pj.dooit.task.controller;
 
 import pj.dooit.Constant;
-import pj.dooit.auth.service.CurrentUserService;
+import pj.dooit.goal.dto.GoalPlanOccurrenceResponse;
+import pj.dooit.goal.service.TaskGoalPlanOccurrenceReadService;
+import pj.dooit.task.service.PersonalTaskAccess;
 import pj.dooit.common.api.ApiResponse;
 import pj.dooit.task.domain.DeferReason;
 import pj.dooit.task.domain.RecurrenceEditScope;
@@ -19,7 +21,6 @@ import pj.dooit.task.dto.TaskSearchRequest;
 import pj.dooit.task.dto.TaskSearchResponse;
 import pj.dooit.task.dto.TodayOrderRequest;
 import pj.dooit.task.service.TaskService;
-import pj.dooit.user.domain.User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -78,7 +79,8 @@ import java.util.List;
 public class TaskV1Controller {
 
     private final TaskService taskService;
-    private final CurrentUserService currentUserService;
+    private final TaskGoalPlanOccurrenceReadService taskGoalPlanOccurrenceReadService;
+    private final PersonalTaskAccess access;
 
     @Operation(summary = "Task 생성", description = "로그인 사용자의 Task를 생성합니다.")
     @PostMapping
@@ -87,11 +89,12 @@ public class TaskV1Controller {
             @Valid @RequestBody TaskRequest request
     ) {
         request.validate();
-        User owner = currentUserService.requireUser(jwt);
-        TaskResponse response = taskService.createForOwner(request, owner);
+        return access.withOwner(jwt, owner -> {
+            TaskResponse response = taskService.createForOwner(request, owner);
 
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(response));
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.success(response));
+        });
     }
 
     @Operation(
@@ -103,11 +106,12 @@ public class TaskV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody TaskQuickCaptureRequest request
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        TaskQuickCaptureResponse response = taskService.quickCaptureForOwner(request, owner);
+        return access.withOwner(jwt, owner -> {
+            TaskQuickCaptureResponse response = taskService.quickCaptureForOwner(request, owner);
 
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(response));
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.success(response));
+        });
     }
 
     @Operation(summary = "로컬 알림 후보 조회", description = "로그인 사용자의 지정 날짜 범위 Task/occurrence 중 모바일 로컬 알림 예약 후보를 조회합니다.")
@@ -119,8 +123,17 @@ public class TaskV1Controller {
             @Parameter(description = "알림 후보 조회 종료일. 시작일 포함 최대 31일까지 조회할 수 있습니다.", schema = @Schema(type = "string", format = "date", example = "2026-08-03"))
             @RequestParam LocalDate to
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.getNotificationCandidatesForOwner(from, to, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.getNotificationCandidatesForOwner(from, to, owner))));
+    }
+
+    @Operation(summary = "Task 연결 목표 회차 조회", description = "저장된 회차를 조회합니다. 일반 Task는 data:null을 반환합니다.")
+    @GetMapping("/{taskId}/goal-plan-occurrence")
+    public ResponseEntity<ApiResponse<GoalPlanOccurrenceResponse>> getGoalPlanOccurrence(
+            @AuthenticationPrincipal Jwt jwt, @PathVariable Long taskId
+    ) {
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskGoalPlanOccurrenceReadService.getForOwner(taskId, owner))));
     }
 
     @Operation(summary = "Task 단건 조회", description = "로그인 사용자의 Task를 단건 조회합니다.")
@@ -129,8 +142,8 @@ public class TaskV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.getTaskForOwner(id, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.getTaskForOwner(id, owner))));
     }
 
     @Operation(summary = "Task 범위 조회", description = "DAY/WEEK/MONTH 기준으로 로그인 사용자의 Task를 조회합니다.")
@@ -153,14 +166,15 @@ public class TaskV1Controller {
             )
             @RequestParam(required = false) String date
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        TaskQueryRequest request = TaskQueryRequest.builder()
-                .rawType(type)
-                .rawTaskType(taskType)
-                .rawDate(date)
-                .build();
+        return access.withOwner(jwt, owner -> {
+            TaskQueryRequest request = TaskQueryRequest.builder()
+                    .rawType(type)
+                    .rawTaskType(taskType)
+                    .rawDate(date)
+                    .build();
 
-        return ResponseEntity.ok(ApiResponse.success(taskService.getTasksForOwner(request, owner)));
+            return ResponseEntity.ok(ApiResponse.success(taskService.getTasksForOwner(request, owner)));
+        });
     }
 
     @Operation(
@@ -209,25 +223,26 @@ public class TaskV1Controller {
             @Parameter(description = "페이지 크기. 1 이상 100 이하", schema = @Schema(example = "50", minimum = "1", maximum = "100"))
             @RequestParam(required = false) Integer limit
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        TaskSearchRequest request = new TaskSearchRequest(
-                q,
-                statuses,
-                taskTypes,
-                category,
-                ddayGoalId,
-                hasDday,
-                hasRecurrence,
-                allDay,
-                dateField,
-                dateFrom,
-                dateTo,
-                sort,
-                cursor,
-                limit
-        );
+        return access.withOwner(jwt, owner -> {
+            TaskSearchRequest request = new TaskSearchRequest(
+                    q,
+                    statuses,
+                    taskTypes,
+                    category,
+                    ddayGoalId,
+                    hasDday,
+                    hasRecurrence,
+                    allDay,
+                    dateField,
+                    dateFrom,
+                    dateTo,
+                    sort,
+                    cursor,
+                    limit
+            );
 
-        return ResponseEntity.ok(ApiResponse.success(taskService.searchTasksForOwner(request, owner)));
+            return ResponseEntity.ok(ApiResponse.success(taskService.searchTasksForOwner(request, owner)));
+        });
     }
 
     @Operation(summary = "Task 카테고리 요약 조회", description = "로그인 사용자의 개인 Task를 category별 count와 함께 조회합니다.")
@@ -235,15 +250,15 @@ public class TaskV1Controller {
     public ResponseEntity<ApiResponse<List<TaskCategorySummaryResponse>>> getCategorySummaries(
             @AuthenticationPrincipal Jwt jwt
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.getCategorySummariesForOwner(owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.getCategorySummariesForOwner(owner))));
     }
 
     @Operation(summary = "Inbox Task 조회", description = "로그인 사용자의 Inbox Task 목록을 조회합니다.")
     @GetMapping("/inbox")
     public ResponseEntity<ApiResponse<List<TaskResponse>>> getInboxTasks(@AuthenticationPrincipal Jwt jwt) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.getInboxTasksForOwner(owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.getInboxTasksForOwner(owner))));
     }
 
     @Operation(summary = "Today 추천 Task 조회", description = "요청 날짜 기준 로그인 사용자에게 추천할 Today Task 목록을 조회합니다.")
@@ -253,8 +268,8 @@ public class TaskV1Controller {
             @Parameter(description = "추천 기준 날짜", schema = @Schema(type = "string", format = "date", example = "2026-07-15"))
             @RequestParam LocalDate date
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.getTodayRecommendationsForOwner(date, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.getTodayRecommendationsForOwner(date, owner))));
     }
 
     @Operation(summary = "Today Task 조회", description = "요청 날짜의 Today Task와 겹치는 일정을 조회합니다.")
@@ -264,8 +279,8 @@ public class TaskV1Controller {
             @Parameter(description = "Today 조회 날짜", schema = @Schema(type = "string", format = "date", example = "2026-07-15"))
             @RequestParam LocalDate date
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.getTodayTasksForOwner(date, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.getTodayTasksForOwner(date, owner))));
     }
 
     @Operation(summary = "지난 미완료 Task 조회", description = "요청 날짜 이전의 미완료 Task를 조회합니다.")
@@ -275,8 +290,8 @@ public class TaskV1Controller {
             @Parameter(description = "지난 미완료 기준 날짜", schema = @Schema(type = "string", format = "date", example = "2026-07-15"))
             @RequestParam LocalDate date
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.getOverdueTasksForOwner(date, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.getOverdueTasksForOwner(date, owner))));
     }
 
     @Operation(summary = "오래된 미완료 Task 조회", description = "기준 날짜 이전의 미완료 Task를 조회합니다.")
@@ -286,9 +301,13 @@ public class TaskV1Controller {
             @Parameter(description = "오래된 미완료 기준 날짜. 생략하면 서버 현재 날짜를 사용합니다.", schema = @Schema(type = "string", format = "date", example = "2026-07-15"))
             @RequestParam(required = false) LocalDate date
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        LocalDate referenceDate = date == null ? LocalDate.now(Constant.ZONE) : date;
-        return ResponseEntity.ok(ApiResponse.success(taskService.getOverdueTasksForOwner(referenceDate, owner)));
+        return access.withOwner(jwt, owner -> {
+            LocalDate referenceDate = date;
+            if (referenceDate == null) {
+                referenceDate = LocalDate.now(Constant.ZONE);
+            }
+            return ResponseEntity.ok(ApiResponse.success(taskService.getOverdueTasksForOwner(referenceDate, owner)));
+        });
     }
 
     @Operation(summary = "완료 Task 조회", description = "요청 날짜에 완료된 Task를 조회합니다.")
@@ -298,8 +317,8 @@ public class TaskV1Controller {
             @Parameter(description = "완료 조회 날짜", schema = @Schema(type = "string", format = "date", example = "2026-07-15"))
             @RequestParam LocalDate date
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.getDoneTasksForOwner(date, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.getDoneTasksForOwner(date, owner))));
     }
 
     @Operation(summary = "Task 수정", description = "로그인 사용자의 Task를 수정합니다.")
@@ -312,8 +331,8 @@ public class TaskV1Controller {
             @RequestParam(required = false) RecurrenceEditScope recurrenceScope
     ) {
         request.validate();
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.updateForOwner(id, request, owner, recurrenceScope)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.updateForOwner(id, request, owner, recurrenceScope))));
     }
 
     @Operation(summary = "반복 Rule 변경", description = "선택한 반복 occurrence 기준으로 해당 series의 반복 규칙을 변경합니다.")
@@ -323,8 +342,8 @@ public class TaskV1Controller {
             @PathVariable Long id,
             @Valid @RequestBody TaskRecurrenceRequest request
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.updateRecurrenceRuleForOwner(id, request, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.updateRecurrenceRuleForOwner(id, request, owner))));
     }
 
     @Operation(summary = "Task Today 이동", description = "로그인 사용자의 Task를 요청 날짜의 Today로 이동합니다.")
@@ -335,8 +354,8 @@ public class TaskV1Controller {
             @Parameter(description = "Today 이동 날짜", schema = @Schema(type = "string", format = "date", example = "2026-07-15"))
             @RequestParam LocalDate date
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.moveToTodayForOwner(id, date, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.moveToTodayForOwner(id, date, owner))));
     }
 
     @Operation(summary = "Task Inbox 이동", description = "로그인 사용자의 Task를 Inbox로 이동합니다.")
@@ -345,8 +364,8 @@ public class TaskV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.moveToInboxForOwner(id, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.moveToInboxForOwner(id, owner))));
     }
 
     @Operation(summary = "Task 완료", description = "로그인 사용자의 Task를 완료 처리합니다.")
@@ -357,9 +376,13 @@ public class TaskV1Controller {
             @Parameter(description = "완료 시각. 생략하면 서버 현재 시각을 사용합니다.", schema = @Schema(type = "string", format = "date-time", example = "2026-07-15T09:30:00"))
             @RequestParam(required = false) LocalDateTime completedAt
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        LocalDateTime effectiveCompletedAt = completedAt == null ? LocalDateTime.now(Constant.ZONE) : completedAt;
-        return ResponseEntity.ok(ApiResponse.success(taskService.completeForOwner(id, effectiveCompletedAt, owner)));
+        return access.withOwner(jwt, owner -> {
+            LocalDateTime effectiveCompletedAt = completedAt;
+            if (effectiveCompletedAt == null) {
+                effectiveCompletedAt = LocalDateTime.now(Constant.ZONE);
+            }
+            return ResponseEntity.ok(ApiResponse.success(taskService.completeForOwner(id, effectiveCompletedAt, owner)));
+        });
     }
 
     @Operation(summary = "Task 완료 취소", description = "완료된 Task를 요청 날짜의 Today로 되돌립니다.")
@@ -370,8 +393,8 @@ public class TaskV1Controller {
             @Parameter(description = "완료 취소 후 Today에 배치할 날짜", schema = @Schema(type = "string", format = "date", example = "2026-07-15"))
             @RequestParam LocalDate date
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.reopenTodayForOwner(id, date, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.reopenTodayForOwner(id, date, owner))));
     }
 
     @Operation(summary = "Task 이월", description = "로그인 사용자의 Task를 요청 날짜로 이월합니다.")
@@ -382,8 +405,8 @@ public class TaskV1Controller {
             @Parameter(description = "이월 대상 날짜", schema = @Schema(type = "string", format = "date", example = "2026-07-15"))
             @RequestParam LocalDate date
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.carryOverForOwner(id, date, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.carryOverForOwner(id, date, owner))));
     }
 
     @Operation(summary = "Today Task 한 칸 재정렬", description = "요청 날짜의 Today Task를 위 또는 아래로 한 칸 이동합니다.")
@@ -396,8 +419,8 @@ public class TaskV1Controller {
             @Parameter(description = "한 칸 이동 방향", schema = @Schema(allowableValues = {"UP", "DOWN"}, example = "UP"))
             @RequestParam TodayOrderDirection direction
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.reorderTodayForOwner(id, date, direction, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.reorderTodayForOwner(id, date, direction, owner))));
     }
 
     @Operation(
@@ -409,8 +432,8 @@ public class TaskV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody TodayOrderRequest request
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.reorderTodayForOwner(request, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.reorderTodayForOwner(request, owner))));
     }
 
     @Operation(summary = "미룬 이유 설정", description = "로그인 사용자의 Task에 미룬 이유를 설정합니다.")
@@ -427,8 +450,8 @@ public class TaskV1Controller {
             )
             @RequestParam DeferReason reason
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.setDeferReasonForOwner(id, reason, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.setDeferReasonForOwner(id, reason, owner))));
     }
 
     @Operation(summary = "미룬 이유 삭제", description = "로그인 사용자의 Task에서 미룬 이유를 삭제합니다.")
@@ -437,8 +460,8 @@ public class TaskV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.clearDeferReasonForOwner(id, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.clearDeferReasonForOwner(id, owner))));
     }
 
     @Operation(summary = "D-Day 목표 연결", description = "로그인 사용자의 Task를 D-Day 목표에 연결합니다.")
@@ -448,8 +471,8 @@ public class TaskV1Controller {
             @PathVariable Long id,
             @RequestParam Long ddayGoalId
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.connectDdayGoalForOwner(id, ddayGoalId, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.connectDdayGoalForOwner(id, ddayGoalId, owner))));
     }
 
     @Operation(summary = "D-Day 목표 연결 해제", description = "로그인 사용자의 Task에서 D-Day 목표 연결을 해제합니다.")
@@ -458,15 +481,15 @@ public class TaskV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.disconnectDdayGoalForOwner(id, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.disconnectDdayGoalForOwner(id, owner))));
     }
 
     @Operation(summary = "미정 Task 조회", description = "로그인 사용자의 미정 Task 목록을 조회합니다.")
     @GetMapping("/unscheduled")
     public ResponseEntity<ApiResponse<List<TaskResponse>>> getUnscheduledTasks(@AuthenticationPrincipal Jwt jwt) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskService.getUnscheduledTasksForOwner(owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskService.getUnscheduledTasksForOwner(owner))));
     }
 
     @Operation(summary = "Task 삭제", description = "로그인 사용자의 Task를 삭제합니다.")
@@ -477,8 +500,9 @@ public class TaskV1Controller {
             @Parameter(description = "반복 Task 삭제 범위. 반복 Task가 아니면 무시됩니다.", schema = @Schema(allowableValues = {"THIS", "THIS_AND_FUTURE", "ALL"}, example = "THIS"))
             @RequestParam(required = false) RecurrenceEditScope recurrenceScope
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        taskService.deleteForOwner(id, owner, recurrenceScope);
-        return ResponseEntity.ok(ApiResponse.success(null));
+        return access.withOwner(jwt, owner -> {
+            taskService.deleteForOwner(id, owner, recurrenceScope);
+            return ResponseEntity.ok(ApiResponse.success(null));
+        });
     }
 }

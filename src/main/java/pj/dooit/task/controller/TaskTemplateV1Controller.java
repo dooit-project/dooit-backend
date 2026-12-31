@@ -1,13 +1,12 @@
 package pj.dooit.task.controller;
 
-import pj.dooit.auth.service.CurrentUserService;
+import pj.dooit.task.service.PersonalTaskAccess;
 import pj.dooit.common.api.ApiResponse;
 import pj.dooit.task.dto.TaskResponse;
 import pj.dooit.task.dto.TaskTemplateCreateTaskRequest;
 import pj.dooit.task.dto.TaskTemplateRequest;
 import pj.dooit.task.dto.TaskTemplateResponse;
 import pj.dooit.task.service.TaskTemplateService;
-import pj.dooit.user.domain.User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -56,7 +55,7 @@ import java.util.List;
 public class TaskTemplateV1Controller {
 
     private final TaskTemplateService taskTemplateService;
-    private final CurrentUserService currentUserService;
+    private final PersonalTaskAccess access;
 
     @Operation(summary = "Task 템플릿 생성", description = "로그인 사용자의 Task 템플릿을 생성합니다.")
     @PostMapping
@@ -64,16 +63,16 @@ public class TaskTemplateV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody TaskTemplateRequest request
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(taskTemplateService.createForOwner(request, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.status(HttpStatus.CREATED)
+                        .body(ApiResponse.success(taskTemplateService.createForOwner(request, owner))));
     }
 
     @Operation(summary = "Task 템플릿 목록 조회", description = "로그인 사용자의 Task 템플릿 목록을 조회합니다.")
     @GetMapping
     public ResponseEntity<ApiResponse<List<TaskTemplateResponse>>> findAll(@AuthenticationPrincipal Jwt jwt) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskTemplateService.findAllForOwner(owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskTemplateService.findAllForOwner(owner))));
     }
 
     @Operation(summary = "Task 템플릿 단건 조회", description = "로그인 사용자의 Task 템플릿을 단건 조회합니다.")
@@ -82,8 +81,8 @@ public class TaskTemplateV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskTemplateService.getForOwner(id, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskTemplateService.getForOwner(id, owner))));
     }
 
     @Operation(summary = "Task 템플릿 수정", description = "로그인 사용자의 Task 템플릿을 수정합니다.")
@@ -93,8 +92,8 @@ public class TaskTemplateV1Controller {
             @PathVariable Long id,
             @Valid @RequestBody TaskTemplateRequest request
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(taskTemplateService.updateForOwner(id, request, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(taskTemplateService.updateForOwner(id, request, owner))));
     }
 
     @Operation(summary = "Task 템플릿 삭제", description = "로그인 사용자의 Task 템플릿을 삭제합니다.")
@@ -103,9 +102,10 @@ public class TaskTemplateV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        taskTemplateService.deleteForOwner(id, owner);
-        return ResponseEntity.ok(ApiResponse.success(null));
+        return access.withOwner(jwt, owner -> {
+            taskTemplateService.deleteForOwner(id, owner);
+            return ResponseEntity.ok(ApiResponse.success(null));
+        });
     }
 
     @Operation(summary = "Task 템플릿 기반 Task 생성", description = "로그인 사용자의 Task 템플릿으로 Task를 생성합니다.")
@@ -115,8 +115,8 @@ public class TaskTemplateV1Controller {
             @PathVariable Long id,
             @Valid @RequestBody TaskTemplateCreateTaskRequest request
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(taskTemplateService.createTaskForOwner(id, request, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.status(HttpStatus.CREATED)
+                        .body(ApiResponse.success(taskTemplateService.createTaskForOwner(id, request, owner))));
     }
 }

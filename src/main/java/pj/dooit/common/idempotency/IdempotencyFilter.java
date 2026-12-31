@@ -1,6 +1,12 @@
 package pj.dooit.common.idempotency;
 
 import pj.dooit.Constant;
+import pj.dooit.auth.exception.GuestSessionExpiredException;
+import pj.dooit.task.exception.TaskNotFoundException;
+import pj.dooit.task.service.PersonalTaskAccess;
+import pj.dooit.task.service.TaskChecklistItemService;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import pj.dooit.common.api.ErrorCode;
 import pj.dooit.config.CorsConfig;
 import jakarta.servlet.FilterChain;
@@ -55,6 +61,8 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
     private final IdempotencyRecordRepository repository;
     private final JwtDecoder jwtDecoder;
+    private final ObjectProvider<PersonalTaskAccess> access;
+    private final ObjectProvider<TaskChecklistItemService> checklists;
     // 잠금을 제거하면 기존 대기자와 새 요청이 서로 다른 잠금으로 실행될 수 있다.
     // 고정 크기 stripe는 잠금 수를 제한하면서 같은 key의 모든 요청을 직렬화한다.
     // 서로 다른 key의 hash 충돌은 직렬화만 추가하며 replay 범위에는 영향을 주지 않는다.
@@ -64,10 +72,14 @@ public class IdempotencyFilter extends OncePerRequestFilter {
     @Autowired
     public IdempotencyFilter(
             ObjectProvider<IdempotencyRecordRepository> repositoryProvider,
-            ObjectProvider<JwtDecoder> jwtDecoderProvider
+            ObjectProvider<JwtDecoder> jwtDecoderProvider,
+            ObjectProvider<PersonalTaskAccess> access,
+            ObjectProvider<TaskChecklistItemService> checklists
     ) {
         this.repository = repositoryProvider.getIfAvailable();
         this.jwtDecoder = jwtDecoderProvider.getIfAvailable();
+        this.access = access;
+        this.checklists = checklists;
     }
 
     @Override
@@ -78,7 +90,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 || key.isBlank()
                 || key.length() > MAX_KEY_LENGTH
                 || !"POST".equalsIgnoreCase(request.getMethod())
-                || IDEMPOTENT_POST_PATHS.stream().noneMatch(pattern -> pattern.matcher(request.getRequestURI()).matches());
+                || IDEMPOTENT_POST_PATHS.stream().noneMatch(pattern -> pattern.matcher(applicationPath(request)).matches());
     }
 
     @Override
@@ -87,11 +99,22 @@ public class IdempotencyFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
+        String path = applicationPath(request);
+        boolean personal = !path.startsWith("/api/v1/workspaces") && !path.equals("/api/v1/auth/guest");
+        Jwt jwt = verifiedJwt(request);
+        if (personal && jwt == null) {
+            filterChain.doFilter(request, response);
+            return;
+        }
         CachedBodyHttpServletRequest cachedRequest = new CachedBodyHttpServletRequest(request);
         String idempotencyKey = request.getHeader(CorsConfig.IDEMPOTENCY_KEY_HEADER).trim();
-        String scopeKey = scopeKey(request);
+        String scopeKey;
+        if (jwt != null) {
+            scopeKey = "USER:" + jwt.getSubject();
+        } else {
+            scopeKey = "UNAUTH:" + clientSignal(request);
+        }
         String method = request.getMethod().toUpperCase();
-        String path = request.getRequestURI();
         String requestHash = sha256(cachedRequest.cachedBody());
         String lockKey = scopeKey + ":" + method + ":" + path + ":" + idempotencyKey;
         Object lock = locks[Math.floorMod(lockKey.hashCode(), locks.length)];
@@ -106,8 +129,9 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                     )
                     .orElse(null);
             if (existing != null) {
-                if (!existing.getRequestHash().equals(requestHash)) {
-                    writeConflict(response);
+                ErrorCode failure = replayFailure(personal, jwt, path, existing, requestHash);
+                if (failure != null) {
+                    writeFailure(response, failure);
                     return;
                 }
                 replay(existing, response);
@@ -142,15 +166,45 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         response.getWriter().write(existing.getResponseBody());
     }
 
-    private void writeConflict(HttpServletResponse response) throws IOException {
-        response.setStatus(ErrorCode.IDEMPOTENCY_KEY_REUSED.getStatus().value());
+    private ErrorCode replayFailure(boolean personal, Jwt jwt, String path, IdempotencyRecord record, String hash) {
+        if (!personal) {
+            return compareHash(record, hash);
+        }
+        try {
+            return access.getObject().withOwner(jwt, owner -> {
+                if (path.endsWith("/checklist-items")) {
+                    Long taskId = Long.valueOf(path.split("/")[4]);
+                    checklists.getObject().checkCreateAccess(taskId, owner);
+                }
+                return compareHash(record, hash);
+            });
+        } catch (GuestSessionExpiredException e) {
+            return ErrorCode.GUEST_SESSION_EXPIRED;
+        } catch (AuthenticationException e) {
+            return ErrorCode.UNAUTHORIZED;
+        } catch (TaskNotFoundException e) {
+            return ErrorCode.TASK_NOT_FOUND;
+        } catch (AccessDeniedException e) {
+            return ErrorCode.FORBIDDEN;
+        }
+    }
+
+    private ErrorCode compareHash(IdempotencyRecord record, String hash) {
+        if (!record.getRequestHash().equals(hash)) {
+            return ErrorCode.IDEMPOTENCY_KEY_REUSED;
+        }
+        return null;
+    }
+
+    private void writeFailure(HttpServletResponse response, ErrorCode failure) throws IOException {
+        response.setStatus(failure.getStatus().value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.getWriter().write("""
                 {"status":"fail","data":null,"error":{"code":%d,"message":"%s"},"timestamp":"%s"}"""
                 .formatted(
-                        ErrorCode.IDEMPOTENCY_KEY_REUSED.getCode(),
-                        ErrorCode.IDEMPOTENCY_KEY_REUSED.getMessage(),
+                        failure.getCode(),
+                        failure.getMessage(),
                         LocalDateTime.now(Constant.ZONE)
                 ));
     }
@@ -159,20 +213,20 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         return new String(responseWrapper.getContentAsByteArray(), StandardCharsets.UTF_8);
     }
 
-    private String scopeKey(HttpServletRequest request) {
+    private String applicationPath(HttpServletRequest request) {
+        return request.getRequestURI().substring(request.getContextPath().length());
+    }
+
+    private Jwt verifiedJwt(HttpServletRequest request) {
         String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (authorization != null && authorization.startsWith("Bearer ")) {
-            try {
-                if (jwtDecoder == null) {
-                    return "UNAUTH:" + clientSignal(request);
-                }
-                Jwt jwt = jwtDecoder.decode(authorization.substring("Bearer ".length()));
-                return "USER:" + jwt.getSubject();
-            } catch (JwtException ignored) {
-                return "UNAUTH:" + clientSignal(request);
-            }
+        if (jwtDecoder == null || authorization == null || !authorization.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            return null;
         }
-        return "UNAUTH:" + clientSignal(request);
+        try {
+            return jwtDecoder.decode(authorization.substring(7));
+        } catch (JwtException | IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     private String clientSignal(HttpServletRequest request) {

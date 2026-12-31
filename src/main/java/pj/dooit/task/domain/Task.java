@@ -37,6 +37,22 @@ public class Task {
     @Column(name = "`DESCRIPTION`")
     private String description;
 
+    @Column(name = "`HAS_IMAGE`", nullable = false, updatable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    @Getter(AccessLevel.NONE)
+    private boolean hasImage;
+
+    public boolean hasImage() {
+        return hasImage;
+    }
+
+    public void markNewImage() {
+        if (id != null || owner == null || scope != ResourceScope.PERSONAL || workspace != null) {
+            throw new IllegalStateException("새 개인 Task에만 사진을 저장할 수 있습니다.");
+        }
+        hasImage = true;
+    }
+
     @Enumerated(EnumType.STRING)
     @Column(name = "`TYPE`", nullable = false)
     private TaskType type;
@@ -320,6 +336,9 @@ public class Task {
     }
 
     public void assignOwner(User owner) {
+        if (hasImage) {
+            throw new IllegalStateException("사진 소유자를 바꿀 수 없습니다.");
+        }
         if (owner == null) {
             throw new IllegalArgumentException("owner는 필수입니다.");
         }
@@ -341,6 +360,9 @@ public class Task {
     }
 
     public void assignWorkspace(SharedWorkspace workspace) {
+        if (hasImage) {
+            throw new IllegalStateException("사진을 공유할 수 없습니다.");
+        }
         if (workspace == null) {
             throw new IllegalArgumentException("workspace는 필수입니다.");
         }

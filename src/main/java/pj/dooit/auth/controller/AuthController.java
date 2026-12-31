@@ -78,6 +78,9 @@ public class AuthController {
     private final PasswordResetService passwordResetService;
 
     @Operation(summary = "회원가입", description = "이메일, 비밀번호, 표시 이름으로 모바일 API 사용자를 생성합니다.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "201", description = "요청 처리 성공", useReturnTypeSchema = true
+    )
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<?>> register(
             @RequestHeader(value = "Authorization", required = false) String authorization,
@@ -97,6 +100,9 @@ public class AuthController {
     }
 
     @Operation(summary = "게스트 계정 생성", description = "로그인 없이 사용할 수 있는 서버 발급형 게스트 계정과 Bearer access token을 생성합니다.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "201", description = "요청 처리 성공", useReturnTypeSchema = true
+    )
     @PostMapping("/guest")
     public ResponseEntity<ApiResponse<TokenResponse>> guest(HttpServletRequest request) {
         guestAccountRateLimiter.assertGuestCreationAllowed(request);
@@ -105,6 +111,9 @@ public class AuthController {
     }
 
     @Operation(summary = "게스트 토큰 갱신", description = "유효한 게스트 Bearer token으로 같은 게스트 사용자 id의 access token을 재발급합니다.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200", description = "요청 처리 성공", useReturnTypeSchema = true
+    )
     @PostMapping("/guest/refresh")
     public ResponseEntity<ApiResponse<TokenResponse>> refreshGuest(
             @RequestHeader(value = "Authorization", required = false) String authorization
@@ -113,6 +122,9 @@ public class AuthController {
     }
 
     @Operation(summary = "로그인", description = "이메일과 비밀번호로 Bearer access token을 발급합니다.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200", description = "요청 처리 성공", useReturnTypeSchema = true
+    )
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<TokenResponse>> login(
             @RequestHeader(value = "Authorization", required = false) String authorization,
@@ -122,6 +134,9 @@ public class AuthController {
     }
 
     @Operation(summary = "등록 계정 token 갱신", description = "refresh token을 회전하고 새 access token과 refresh token을 반환합니다.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200", description = "요청 처리 성공", useReturnTypeSchema = true
+    )
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<TokenResponse>> refresh(@Valid @RequestBody RefreshRequest request) {
         return ResponseEntity.ok(ApiResponse.success(authService.refresh(request)));
@@ -131,6 +146,9 @@ public class AuthController {
             summary = "로그아웃",
             description = "현재 사용자 refresh session을 폐기합니다.",
             security = @SecurityRequirement(name = "bearerAuth")
+    )
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200", description = "요청 처리 성공", useReturnTypeSchema = true
     )
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(
@@ -143,6 +161,9 @@ public class AuthController {
     }
 
     @Operation(summary = "비밀번호 재설정 요청", description = "가입 여부 노출 없이 비밀번호 재설정 요청을 접수하고 등록 계정에만 재설정 메일을 발송합니다.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200", description = "요청 처리 성공", useReturnTypeSchema = true
+    )
     @PostMapping("/password-reset/request")
     public ResponseEntity<ApiResponse<PasswordResetRequestResponse>> requestPasswordReset(
             @Valid @RequestBody PasswordResetRequest request
@@ -151,6 +172,9 @@ public class AuthController {
     }
 
     @Operation(summary = "비밀번호 재설정 token 검증", description = "비밀번호 재설정 token이 만료 또는 사용 전인지 확인합니다.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200", description = "요청 처리 성공", useReturnTypeSchema = true
+    )
     @PostMapping("/password-reset/verify")
     public ResponseEntity<ApiResponse<PasswordResetVerifyResponse>> verifyPasswordReset(
             @Valid @RequestBody PasswordResetVerifyRequest request
@@ -159,6 +183,9 @@ public class AuthController {
     }
 
     @Operation(summary = "비밀번호 재설정 확정", description = "유효한 재설정 token으로 새 비밀번호를 저장하고 token을 사용 처리합니다.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200", description = "요청 처리 성공", useReturnTypeSchema = true
+    )
     @PostMapping("/password-reset/confirm")
     public ResponseEntity<ApiResponse<Void>> confirmPasswordReset(
             @Valid @RequestBody PasswordResetConfirmRequest request

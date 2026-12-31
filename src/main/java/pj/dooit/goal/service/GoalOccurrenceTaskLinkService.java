@@ -65,7 +65,7 @@ public class GoalOccurrenceTaskLinkService {
         }
         String minimum = occurrence.getSnapshotMinimumActionText();
         String title = truncate(occurrence.getSnapshotNextAction() == null
-                ? (minimum == null ? occurrence.getSnapshotStandardActionText() : minimum)
+                ? occurrence.getSnapshotStandardActionText()
                 : occurrence.getSnapshotNextAction(), 255);
         String description = truncate(minimum == null
                 ? "기본: " + occurrence.getSnapshotStandardActionText()

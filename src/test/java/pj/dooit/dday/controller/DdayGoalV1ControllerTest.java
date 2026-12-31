@@ -1,6 +1,8 @@
 package pj.dooit.dday.controller;
 
 import pj.dooit.auth.service.CurrentUserService;
+import pj.dooit.task.service.PersonalTaskAccess;
+import org.springframework.test.util.ReflectionTestUtils;
 import pj.dooit.dday.domain.DdayGoal;
 import pj.dooit.dday.dto.DdayGoalRequest;
 import pj.dooit.dday.dto.DdayGoalResponse;
@@ -42,7 +44,7 @@ class DdayGoalV1ControllerTest {
     void create_success_ownerAware() {
         DdayGoalV1Controller controller = controller();
         Jwt jwt = jwt("1");
-        User owner = new User("owner@example.com", "encoded-password", "Owner");
+        User owner = owner();
         DdayGoalRequest request = new DdayGoalRequest("정보처리기사", LocalDate.of(2026, 6, 10));
         DdayGoalResponse response = DdayGoalResponse.from(new DdayGoal(
                 "정보처리기사",
@@ -166,14 +168,21 @@ class DdayGoalV1ControllerTest {
         return Jwt.withTokenValue("token")
                 .header("alg", "none")
                 .subject(subject)
+                .claim("accountType", "REGISTERED")
                 .build();
     }
 
     private User owner() {
-        return new User("owner@example.com", "encoded-password", "Owner");
+        User user = new User("owner@example.com", "encoded-password", "Owner");
+        ReflectionTestUtils.setField(user, "id", 1L);
+        return user;
+    }
+
+    private PersonalTaskAccess access() {
+        return new PersonalTaskAccess(currentUserService, null, null, null);
     }
 
     private DdayGoalV1Controller controller() {
-        return new DdayGoalV1Controller(ddayGoalService, taskService, currentUserService);
+        return new DdayGoalV1Controller(ddayGoalService, taskService, access());
     }
 }

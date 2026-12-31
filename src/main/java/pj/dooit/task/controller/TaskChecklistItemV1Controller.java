@@ -1,13 +1,12 @@
 package pj.dooit.task.controller;
 
 import pj.dooit.Constant;
-import pj.dooit.auth.service.CurrentUserService;
+import pj.dooit.task.service.PersonalTaskAccess;
 import pj.dooit.common.api.ApiResponse;
 import pj.dooit.task.dto.TaskChecklistItemOrderRequest;
 import pj.dooit.task.dto.TaskChecklistItemRequest;
 import pj.dooit.task.dto.TaskChecklistItemResponse;
 import pj.dooit.task.service.TaskChecklistItemService;
-import pj.dooit.user.domain.User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,7 +38,7 @@ import java.util.List;
 public class TaskChecklistItemV1Controller {
 
     private final TaskChecklistItemService checklistItemService;
-    private final CurrentUserService currentUserService;
+    private final PersonalTaskAccess access;
 
     @Operation(summary = "Task checklist item 목록 조회", description = "로그인 사용자의 Task checklist item 목록을 조회합니다.")
     @GetMapping
@@ -47,8 +46,8 @@ public class TaskChecklistItemV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long taskId
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(checklistItemService.findAllForOwner(taskId, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(checklistItemService.findAllForOwner(taskId, owner))));
     }
 
     @Operation(summary = "Task checklist item 생성", description = "로그인 사용자의 Task에 checklist item을 추가합니다.")
@@ -58,9 +57,9 @@ public class TaskChecklistItemV1Controller {
             @PathVariable Long taskId,
             @Valid @RequestBody TaskChecklistItemRequest request
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(checklistItemService.createForOwner(taskId, request, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.status(HttpStatus.CREATED)
+                        .body(ApiResponse.success(checklistItemService.createForOwner(taskId, request, owner))));
     }
 
     @Operation(summary = "Task checklist item 수정", description = "checklist item 제목을 수정합니다.")
@@ -71,8 +70,8 @@ public class TaskChecklistItemV1Controller {
             @PathVariable Long itemId,
             @Valid @RequestBody TaskChecklistItemRequest request
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(checklistItemService.updateForOwner(taskId, itemId, request, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(checklistItemService.updateForOwner(taskId, itemId, request, owner))));
     }
 
     @Operation(summary = "Task checklist item 완료", description = "checklist item을 완료 처리합니다.")
@@ -83,9 +82,13 @@ public class TaskChecklistItemV1Controller {
             @PathVariable Long itemId,
             @RequestParam(required = false) LocalDateTime completedAt
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        LocalDateTime effectiveCompletedAt = completedAt == null ? LocalDateTime.now(Constant.ZONE) : completedAt;
-        return ResponseEntity.ok(ApiResponse.success(checklistItemService.completeForOwner(taskId, itemId, effectiveCompletedAt, owner)));
+        return access.withOwner(jwt, owner -> {
+            LocalDateTime effectiveCompletedAt = completedAt;
+            if (effectiveCompletedAt == null) {
+                effectiveCompletedAt = LocalDateTime.now(Constant.ZONE);
+            }
+            return ResponseEntity.ok(ApiResponse.success(checklistItemService.completeForOwner(taskId, itemId, effectiveCompletedAt, owner)));
+        });
     }
 
     @Operation(summary = "Task checklist item 완료 취소", description = "checklist item을 미완료 상태로 되돌립니다.")
@@ -95,8 +98,8 @@ public class TaskChecklistItemV1Controller {
             @PathVariable Long taskId,
             @PathVariable Long itemId
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(checklistItemService.reopenForOwner(taskId, itemId, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(checklistItemService.reopenForOwner(taskId, itemId, owner))));
     }
 
     @Operation(summary = "Task checklist item 삭제", description = "checklist item을 삭제합니다.")
@@ -106,9 +109,10 @@ public class TaskChecklistItemV1Controller {
             @PathVariable Long taskId,
             @PathVariable Long itemId
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        checklistItemService.deleteForOwner(taskId, itemId, owner);
-        return ResponseEntity.ok(ApiResponse.success(null));
+        return access.withOwner(jwt, owner -> {
+            checklistItemService.deleteForOwner(taskId, itemId, owner);
+            return ResponseEntity.ok(ApiResponse.success(null));
+        });
     }
 
     @Operation(summary = "Task checklist item 일괄 재정렬", description = "현재 Task의 checklist item 전체 순서를 한 번에 저장합니다.")
@@ -118,7 +122,7 @@ public class TaskChecklistItemV1Controller {
             @PathVariable Long taskId,
             @Valid @RequestBody TaskChecklistItemOrderRequest request
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(checklistItemService.reorderForOwner(taskId, request, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(checklistItemService.reorderForOwner(taskId, request, owner))));
     }
 }

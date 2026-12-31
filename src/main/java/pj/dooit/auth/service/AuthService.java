@@ -268,7 +268,8 @@ public class AuthService {
     }
 
     private TaskMergeCount reassignTasks(User guest, User target) {
-        java.util.List<pj.dooit.task.domain.Task> tasks = taskRepository.findByOwnerId(guest.getId());
+        java.util.List<pj.dooit.task.domain.Task> tasks = taskRepository.findByOwnerId(guest.getId())
+                .stream().filter(task -> !task.hasImage()).toList();
         int scheduleCount = 0;
         int taskCount = 0;
         for (pj.dooit.task.domain.Task task : tasks) {

@@ -1,13 +1,12 @@
 package pj.dooit.dday.controller;
 
-import pj.dooit.auth.service.CurrentUserService;
+import pj.dooit.task.service.PersonalTaskAccess;
 import pj.dooit.common.api.ApiResponse;
 import pj.dooit.dday.dto.DdayGoalRequest;
 import pj.dooit.dday.dto.DdayGoalResponse;
 import pj.dooit.dday.dto.DdayGoalTaskRequest;
 import pj.dooit.dday.service.DdayGoalService;
 import pj.dooit.task.service.TaskService;
-import pj.dooit.user.domain.User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -63,7 +62,7 @@ public class DdayGoalV1Controller {
 
     private final DdayGoalService ddayGoalService;
     private final TaskService taskService;
-    private final CurrentUserService currentUserService;
+    private final PersonalTaskAccess access;
 
     @Operation(summary = "D-Day 목표 생성", description = "로그인 사용자의 D-Day 목표를 생성합니다.")
     @PostMapping
@@ -71,18 +70,19 @@ public class DdayGoalV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody DdayGoalRequest request
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        DdayGoalResponse response = ddayGoalService.createForOwner(request, owner);
+        return access.withOwner(jwt, owner -> {
+            DdayGoalResponse response = ddayGoalService.createForOwner(request, owner);
 
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(response));
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.success(response));
+        });
     }
 
     @Operation(summary = "D-Day 목표 목록 조회", description = "로그인 사용자의 D-Day 목표 목록을 조회합니다.")
     @GetMapping
     public ResponseEntity<ApiResponse<List<DdayGoalResponse>>> findAll(@AuthenticationPrincipal Jwt jwt) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(ddayGoalService.findAllForOwner(owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(ddayGoalService.findAllForOwner(owner))));
     }
 
     @Operation(summary = "D-Day 목표 단건 조회", description = "로그인 사용자의 D-Day 목표를 단건 조회합니다.")
@@ -91,8 +91,8 @@ public class DdayGoalV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(ddayGoalService.getForOwner(id, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(ddayGoalService.getForOwner(id, owner))));
     }
 
     @Operation(summary = "D-Day 연결 Task 조회", description = "D-Day 목표에 연결된 로그인 사용자의 Task 목록을 조회합니다.")
@@ -101,8 +101,8 @@ public class DdayGoalV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        return ResponseEntity.ok(ApiResponse.success(ddayGoalService.findTasksForOwner(id, owner)));
+        return access.withOwner(jwt, owner ->
+                ResponseEntity.ok(ApiResponse.success(ddayGoalService.findTasksForOwner(id, owner))));
     }
 
     @Operation(summary = "D-Day 기반 Today Task 생성", description = "D-Day 목표에 연결된 Today Task를 생성합니다.")
@@ -112,15 +112,16 @@ public class DdayGoalV1Controller {
             @PathVariable Long id,
             @Valid @RequestBody DdayGoalTaskRequest request
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        TaskResponse response = taskService.createTodayTaskForDdayGoalForOwner(
-                id,
-                request.title(),
-                request.date(),
-                owner
-        );
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success(response));
+        return access.withOwner(jwt, owner -> {
+            TaskResponse response = taskService.createTodayTaskForDdayGoalForOwner(
+                    id,
+                    request.title(),
+                    request.date(),
+                    owner
+            );
+            return ResponseEntity.status(HttpStatus.CREATED)
+                    .body(ApiResponse.success(response));
+        });
     }
 
     @Operation(summary = "D-Day 목표 삭제", description = "로그인 사용자의 D-Day 목표를 삭제하고 연결된 Task의 D-Day 연결을 해제합니다.")
@@ -129,8 +130,9 @@ public class DdayGoalV1Controller {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable Long id
     ) {
-        User owner = currentUserService.requireUser(jwt);
-        ddayGoalService.deleteForOwner(id, owner);
-        return ResponseEntity.ok(ApiResponse.success(null));
+        return access.withOwner(jwt, owner -> {
+            ddayGoalService.deleteForOwner(id, owner);
+            return ResponseEntity.ok(ApiResponse.success(null));
+        });
     }
 }

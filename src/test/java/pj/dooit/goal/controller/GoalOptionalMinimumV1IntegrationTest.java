@@ -30,7 +30,99 @@ class GoalOptionalMinimumV1IntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
     @Autowired JwtTokenService tokens;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @MockitoBean MailService mailService;
+
+    @Test
+    void standardDefaultCreatesAndResyncsCurrentAndFutureTasksWithoutChangingSnapshots() throws Exception {
+        for (String minimum : new String[]{"", ",\"minimumAction\":{\"text\":\"선택한 작은 행동\"}"}) {
+            String token = token();
+            String standard = "평소 행동" + "가".repeat(280);
+            mvc.perform(post("/api/v1/goal-plans").header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON).content(body(minimum).replace("행동 한 문장", standard)))
+                    .andExpect(status().isCreated());
+            for (LocalDate date : new LocalDate[]{LocalDate.now(Constant.ZONE), LocalDate.now(Constant.ZONE).plusDays(2)}) {
+                String before = occurrence(token, date).andReturn().getResponse().getContentAsString();
+                long task = number(before, "$.data[0].linkedTaskId");
+                assertTitle(token, task, standard.substring(0, 255));
+                // Persist a legacy minimum-first title, then exercise the same GET materialization path.
+                jdbc.update("UPDATE TASK SET TITLE=? WHERE ID=?", "옛 최소 제목", task);
+                String after = occurrence(token, date).andReturn().getResponse().getContentAsString();
+                org.junit.jupiter.api.Assertions.assertEquals((Object) JsonPath.read(before, "$.data[0]"),
+                        (Object) JsonPath.read(after, "$.data[0]"));
+                assertTitle(token, task, standard.substring(0, 255));
+                mvc.perform(get("/api/v1/tasks/{id}", task).header("Authorization", "Bearer " + token()))
+                        .andExpect(status().isNotFound());
+            }
+        }
+    }
+
+    @Test
+    void nextActionKeepsPriorityAndTruncationOverBothActionSizes() throws Exception {
+        for (String next : new String[]{"다음 장 열기", "다음" + "나".repeat(280)}) {
+            String token = token();
+            String request = body(",\"minimumAction\":{\"text\":\"작은 행동\"},\"nextAction\":\"" + next + "\"");
+            mvc.perform(post("/api/v1/goal-plans").header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON).content(request)).andExpect(status().isCreated());
+            String before = occurrence(token, LocalDate.now(Constant.ZONE))
+                    .andExpect(jsonPath("$.data[0].snapshotNextAction").value(next))
+                    .andExpect(jsonPath("$.data[0].snapshotMinimumActionText").value("작은 행동"))
+                    .andReturn().getResponse().getContentAsString();
+            long task = number(before, "$.data[0].linkedTaskId");
+            assertTitle(token, task, next.substring(0, Math.min(next.length(), 255)));
+            jdbc.update("UPDATE TASK SET TITLE=? WHERE ID=?", "옛 제목", task);
+            occurrence(token, LocalDate.now(Constant.ZONE));
+            assertTitle(token, task, next.substring(0, Math.min(next.length(), 255)));
+        }
+    }
+
+    @Test
+    void materializationPreservesPastPendingPracticedAndRestedTaskTitlesAndRecordTimes() throws Exception {
+        for (String state : new String[]{"PAST", "STANDARD", "MINIMUM", "UNKNOWN", "RESTED"}) {
+            String token = token();
+            create(token, ",\"minimumAction\":{\"text\":\"작은 행동\"}");
+            LocalDate date = LocalDate.now(Constant.ZONE);
+            String row = occurrence(token, date).andReturn().getResponse().getContentAsString();
+            long id = number(row, "$.data[0].id"), task = number(row, "$.data[0].linkedTaskId");
+            if (state.equals("PAST")) {
+                date = date.minusDays(1);
+                // Represent a Task that was materialized when its occurrence date was still current.
+                jdbc.update("UPDATE GOAL_PLAN_OCCURRENCE SET SERVICE_DATE=? WHERE ID=?", date, id);
+            } else if (state.equals("RESTED")) {
+                mvc.perform(put("/api/v1/goal-plan-occurrences/{id}/rest", id)
+                        .header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+            } else {
+                if (!state.equals("UNKNOWN")) result(token, id, state, null).andExpect(status().isOk());
+                java.util.Map<String, Object> explicitResult = JsonPath.read(occurrence(token, date).andReturn().getResponse()
+                        .getContentAsString(), "$.data[0].result");
+                mvc.perform(patch("/api/v1/tasks/{id}/done", task).header("Authorization", "Bearer " + token))
+                        .andExpect(status().isOk());
+                if (explicitResult != null) {
+                    java.util.Map<String, Object> repeatedResult = JsonPath.read(
+                            occurrence(token, date).andReturn().getResponse().getContentAsString(), "$.data[0].result");
+                    // Repeated completion advances the occurrence version, but must preserve the stored result.
+                    explicitResult.remove("occurrenceVersion");
+                    repeatedResult.remove("occurrenceVersion");
+                    org.junit.jupiter.api.Assertions.assertEquals(explicitResult, repeatedResult);
+                }
+            }
+            jdbc.update("UPDATE TASK SET TITLE=? WHERE ID=?", "보존할 기존 제목", task);
+            var taskBefore = jdbc.queryForMap("SELECT * FROM TASK WHERE ID=?", task);
+            String before = occurrence(token, date).andReturn().getResponse().getContentAsString();
+            String after = occurrence(token, date).andReturn().getResponse().getContentAsString();
+            org.junit.jupiter.api.Assertions.assertEquals((Object) JsonPath.read(before, "$.data[0]"),
+                    (Object) JsonPath.read(after, "$.data[0]"));
+            org.junit.jupiter.api.Assertions.assertEquals(taskBefore, jdbc.queryForMap("SELECT * FROM TASK WHERE ID=?", task));
+            if (!state.equals("PAST") && !state.equals("RESTED")) {
+                occurrence(token, date).andExpect(jsonPath("$.data[0].result.actionVariant").value(state));
+            }
+        }
+    }
+
+    private void assertTitle(String token, long task, String title) throws Exception {
+        mvc.perform(get("/api/v1/tasks/{id}", task).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.title").value(title));
+    }
 
     @Test
     void migrationDraftRelaxesOnlyMinimumColumnsAndPreservesExistingValuesInMemory() throws Exception {

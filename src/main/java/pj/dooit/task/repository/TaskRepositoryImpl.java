@@ -3,6 +3,9 @@ package pj.dooit.task.repository;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
+import com.querydsl.jpa.JPAExpressions;
+import pj.dooit.task.domain.QTaskImageReceipt;
+import pj.dooit.user.domain.AccountType;
 import pj.dooit.common.domain.ResourceScope;
 import pj.dooit.task.domain.QTask;
 import pj.dooit.task.domain.Task;
@@ -96,6 +99,7 @@ public class TaskRepositoryImpl implements TaskRepositoryCustom {
 
         return queryFactory
                 .selectFrom(t)
+                .leftJoin(t.ddayGoal).fetchJoin()
                 .where(
                         ownerIdEq(t, ownerId),
                         personalScope(t),
@@ -117,6 +121,7 @@ public class TaskRepositoryImpl implements TaskRepositoryCustom {
 
         return queryFactory
                 .selectFrom(t)
+                .leftJoin(t.ddayGoal).fetchJoin()
                 .where(
                         ownerIdEq(t, ownerId),
                         personalScope(t),
@@ -361,6 +366,7 @@ public class TaskRepositoryImpl implements TaskRepositoryCustom {
 
         return queryFactory
                 .selectFrom(t)
+                .leftJoin(t.ddayGoal).fetchJoin()
                 .where(
                         ownerIdEq(t, ownerId),
                         personalScope(t),
@@ -376,6 +382,7 @@ public class TaskRepositoryImpl implements TaskRepositoryCustom {
 
         return queryFactory
                 .selectFrom(t)
+                .leftJoin(t.ddayGoal).fetchJoin()
                 .where(
                         workspaceIdEq(t, workspaceId),
                         workspaceScope(t),
@@ -386,15 +393,24 @@ public class TaskRepositoryImpl implements TaskRepositoryCustom {
     }
 
     private BooleanExpression ownerIdEq(QTask task, Long ownerId) {
-        return ownerId == null ? null : task.owner.id.eq(ownerId);
+        if (ownerId == null) {
+            return task.hasImage.isFalse();
+        }
+        return task.owner.id.eq(ownerId);
     }
 
     private BooleanExpression personalScope(QTask task) {
-        return task.scope.eq(ResourceScope.PERSONAL);
+        QTaskImageReceipt receipt = QTaskImageReceipt.taskImageReceipt;
+        return task.scope.eq(ResourceScope.PERSONAL).and(task.workspace.isNull())
+                .and(task.hasImage.isFalse().or(JPAExpressions.selectOne().from(receipt)
+                        .where(receipt.task.id.eq(task.id), receipt.owner.id.eq(task.owner.id),
+                                receipt.owner.accountType.eq(AccountType.REGISTERED),
+                                receipt.owner.mergedIntoUserId.isNull())
+                        .exists()));
     }
 
     private BooleanExpression workspaceScope(QTask task) {
-        return task.scope.eq(ResourceScope.WORKSPACE);
+        return task.scope.eq(ResourceScope.WORKSPACE).and(task.hasImage.isFalse());
     }
 
     private BooleanExpression workspaceIdEq(QTask task, Long workspaceId) {

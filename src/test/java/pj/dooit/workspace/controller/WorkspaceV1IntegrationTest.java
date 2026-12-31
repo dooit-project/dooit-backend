@@ -71,6 +71,12 @@ class WorkspaceV1IntegrationTest {
     WorkspaceMemberRepository workspaceMemberRepository;
 
     @Autowired
+    pj.dooit.workspace.repository.WorkspaceNoteRepository workspaceNoteRepository;
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    @Autowired
     SharedWorkspaceRepository sharedWorkspaceRepository;
 
     @Autowired
@@ -102,6 +108,7 @@ class WorkspaceV1IntegrationTest {
 
     @BeforeEach
     void setUp() {
+        workspaceNoteRepository.deleteAll();
         workspaceMemberRepository.deleteAll();
         personalSystemPracticeResultRepository.deleteAll();
         personalSystemOccurrenceRepository.deleteAll();
@@ -421,6 +428,21 @@ class WorkspaceV1IntegrationTest {
                         .param("ddayGoalId", String.valueOf(goalId)))
                 .andExpect(status().isOk());
 
+        for (String body : List.of(
+                "{\"title\":\"장보기\",\"items\":[{\"title\":\"우유\"},{\"title\":\"계란\"}]}",
+                "{\"title\":\"준비물\",\"items\":[{\"title\":\"가방\"}]}")) {
+            mockMvc.perform(post("/api/v1/workspaces/{workspaceId}/notes", workspaceId)
+                            .header("Authorization", "Bearer " + ownerToken)
+                            .contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isCreated());
+        }
+        mockMvc.perform(post("/api/v1/tasks/{taskId}/checklist-items", taskId)
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"회의 준비\"}"))
+                .andExpect(status().isCreated());
+        org.assertj.core.api.Assertions.assertThat(workspaceNoteRepository.findAllWithItems(workspaceId)).hasSize(2);
+        org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject("select count(*) from WORKSPACE_NOTE_ITEM", Long.class)).isEqualTo(3);
+
         mockMvc.perform(delete("/api/v1/workspaces/{workspaceId}", workspaceId)
                         .header("Authorization", "Bearer " + ownerToken))
                 .andExpect(status().isOk())
@@ -431,6 +453,9 @@ class WorkspaceV1IntegrationTest {
         org.assertj.core.api.Assertions.assertThat(taskRepository.findAll()).isEmpty();
         org.assertj.core.api.Assertions.assertThat(ddayGoalRepository.findAll()).isEmpty();
         org.assertj.core.api.Assertions.assertThat(recurrenceSeriesRepository.findAll()).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(workspaceNoteRepository.findAll()).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject("select count(*) from WORKSPACE_NOTE_ITEM", Long.class)).isZero();
+        org.assertj.core.api.Assertions.assertThat(jdbcTemplate.queryForObject("select count(*) from TASK_CHECKLIST_ITEM where TASK_ID = ?", Long.class, taskId)).isZero();
     }
 
     private String accessToken(String email) {

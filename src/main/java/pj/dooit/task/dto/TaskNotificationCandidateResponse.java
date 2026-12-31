@@ -40,7 +40,7 @@ public record TaskNotificationCandidateResponse(
                 task.getNotifyAt(),
                 recurrenceSeriesId,
                 occurrenceDate,
-                suppressLocalNotification,
+                suppressLocalNotification && !task.hasImage(),
                 TaskResponse.from(task)
         );
     }

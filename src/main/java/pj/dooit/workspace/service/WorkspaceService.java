@@ -23,6 +23,9 @@ import pj.dooit.workspace.exception.WorkspaceNotFoundException;
 import pj.dooit.workspace.exception.WorkspaceValidationException;
 import pj.dooit.workspace.repository.SharedWorkspaceRepository;
 import pj.dooit.workspace.repository.WorkspaceMemberRepository;
+import pj.dooit.workspace.repository.WorkspaceNoteRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -42,6 +45,8 @@ public class WorkspaceService {
     private final DdayGoalRepository ddayGoalRepository;
     private final RecurrenceSeriesRepository recurrenceSeriesRepository;
     private final CalendarFeedTokenRepository calendarFeedTokenRepository;
+    private final WorkspaceNoteRepository workspaceNoteRepository;
+    private final EntityManager entityManager;
 
     @Transactional
     public WorkspaceResponse createForOwner(WorkspaceRequest request, User owner) {
@@ -102,6 +107,33 @@ public class WorkspaceService {
     }
 
     @Transactional
+    public SharedWorkspace requireEditableWorkspaceForUpdate(Long id, User user) {
+        WorkspaceMember member = requireActiveMemberForUpdate(id, user);
+        if (member.getRole() == WorkspaceRole.VIEWER) {
+            throw new AccessDeniedException("workspace editor 권한이 필요합니다.");
+        }
+        return member.getWorkspace();
+    }
+
+    private WorkspaceMember requireActiveMemberForUpdate(Long id, User user) {
+        assertRegistered(user);
+        // 같은 쓰기 Tx에서 이 잠금보다 앞선 일반 SELECT를 만들지 않는다.
+        // ID만 잠가야 Hibernate가 뒤의 refresh 잠금을 이미 획득했다고 생략하지 않는다.
+        Long lockedWorkspaceId = sharedWorkspaceRepository.findForUpdate(id)
+                .orElseThrow(() -> new WorkspaceNotFoundException(id));
+        SharedWorkspace workspace = entityManager.getReference(SharedWorkspace.class, lockedWorkspaceId);
+        entityManager.refresh(workspace, LockModeType.PESSIMISTIC_WRITE);
+        Long lockedMemberId = workspaceMemberRepository.findForUpdate(id, user.getId())
+                .orElseThrow(() -> new WorkspaceNotFoundException(id));
+        WorkspaceMember member = entityManager.getReference(WorkspaceMember.class, lockedMemberId);
+        entityManager.refresh(member, LockModeType.PESSIMISTIC_WRITE);
+        if (member.getStatus() != WorkspaceMemberStatus.ACTIVE) {
+            throw new WorkspaceNotFoundException(id);
+        }
+        return member;
+    }
+
+    @Transactional
     public WorkspaceResponse updateForOwner(Long id, WorkspaceRequest request, User owner) {
         requireOwner(id, owner);
         SharedWorkspace workspace = findWorkspace(id);
@@ -111,8 +143,11 @@ public class WorkspaceService {
 
     @Transactional
     public void deleteForOwner(Long id, User owner) {
-        requireOwner(id, owner);
-        SharedWorkspace workspace = findWorkspace(id);
+        WorkspaceMember member = requireActiveMemberForUpdate(id, owner);
+        if (member.getRole() != WorkspaceRole.OWNER) {
+            throw new AccessDeniedException("workspace owner 권한이 필요합니다.");
+        }
+        SharedWorkspace workspace = member.getWorkspace();
         taskRepository.deleteAll(taskRepository.findByWorkspaceIdAndScope(id, ResourceScope.WORKSPACE));
         ddayGoalRepository.deleteAll(ddayGoalRepository.findAllByWorkspaceIdAndScopeOrderByTargetDateAscIdAsc(
                 id,
@@ -120,6 +155,8 @@ public class WorkspaceService {
         ));
         recurrenceSeriesRepository.deleteAll(recurrenceSeriesRepository.findByWorkspaceId(id));
         calendarFeedTokenRepository.deleteAll(calendarFeedTokenRepository.findByWorkspaceIdAndScope(id, ResourceScope.WORKSPACE));
+        workspaceNoteRepository.deleteAll(workspaceNoteRepository.findAllWithItems(id));
+        workspaceNoteRepository.flush();
         workspaceMemberRepository.deleteAll(workspaceMemberRepository.findByWorkspaceIdOrderByIdAsc(id));
         sharedWorkspaceRepository.delete(workspace);
     }

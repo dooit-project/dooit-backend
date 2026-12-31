@@ -140,6 +140,11 @@ public class TaskChecklistItemService {
         return task;
     }
 
+    @Transactional(readOnly = true)
+    public void checkCreateAccess(Long taskId, User actor) {
+        requireEditableTask(taskId, actor);
+    }
+
     private Task requireEditableTask(Long taskId, User actor) {
         Task task = taskRepository.findByIdAndOwnerId(taskId, ownerId(actor))
                 .orElse(null);
@@ -153,7 +158,7 @@ public class TaskChecklistItemService {
     }
 
     private void requireWorkspaceAccess(Task task, User actor, boolean editable) {
-        if (task.getScope() != ResourceScope.WORKSPACE || task.getWorkspace() == null) {
+        if (task.hasImage() || task.getScope() != ResourceScope.WORKSPACE || task.getWorkspace() == null) {
             throw new TaskNotFoundException(task.getId());
         }
         WorkspaceMember member = workspaceMemberRepository.findByWorkspaceIdAndUserId(
